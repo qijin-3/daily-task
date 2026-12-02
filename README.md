@@ -1,6 +1,6 @@
 # 每日清单
 
-macOS 菜单栏里的每日任务工具。数据存纯文本，同步到坚果云 WebDAV。
+macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 WebDAV 网盘（默认坚果云）。
 
 ![菜单栏清单](docs/screens/rendered/01-today-with-tasks.png)
 
@@ -10,13 +10,13 @@ macOS 菜单栏里的每日任务工具。数据存纯文本，同步到坚果�
 - 未完成的自动顺延到第二天
 - 按天生成记录快照
 - 项目视图与进度
-- 坚果云同步（填账号和应用密码后可用）
+- WebDAV 同步：自动 / 手动 / 定时三种方式（坚果云、Nextcloud、群晖都行）
 - agent 通过 inbox 文件加任务
 
 ## 还没有
 
 - 桌面小组件（等装 Xcode）
-- 坚果云真实环境联调
+
 - 界面关键路径的人工点测（见 docs/TESTING.md）
 
 ## 跑起来
@@ -28,6 +28,9 @@ swift build          # 编译
 scripts/test.sh      # 单元校验
 scripts/build-app.sh # 打包成 .build/DailyTask.app
 open .build/DailyTask.app
+
+# 同步自检（不进界面）
+./.build/debug/DailyTask --sync-check
 ```
 
 ## 文档

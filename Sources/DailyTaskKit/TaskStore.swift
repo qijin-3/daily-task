@@ -6,6 +6,8 @@ import Combine
 public extension Notification.Name {
     /// 数据落盘后广播一次，App 用来刷新界面、通知小组件刷新。
     static let dailyTaskStateDidChange = Notification.Name("DailyTaskStateDidChange")
+    /// 设置变了，同步调度要跟着改（同步方式、间隔、网盘地址）。
+    static let dailyTaskSettingsDidChange = Notification.Name("DailyTaskSettingsDidChange")
 }
 
 /// 业务状态的唯一来源。视图只读它、只通过它改数据（FRONTEND「业务状态只有一个来源」）。
@@ -310,6 +312,7 @@ public final class TaskStore: ObservableObject {
         mutate(&copy)
         settings = copy
         persistSettings()
+        NotificationCenter.default.post(name: .dailyTaskSettingsDidChange, object: self)
         notifyChange()
     }
 

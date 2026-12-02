@@ -21,6 +21,56 @@ enum Diagnostics {
         exit(0)
     }
 
+    /// 排查用：`DailyTask --sync-check` 立刻同步一次，把结果打出来再退出。
+    ///
+    /// 不弹界面、不看菜单栏，用来确认「钥匙串、地址、目录、权限」哪一步卡住。
+    static func syncCheckIfRequested() {
+        guard CommandLine.arguments.contains("--sync-check") else { return }
+        let paths = StorePaths.default
+        let storage = LocalFileStorage()
+        let store = TaskStore(paths: paths, storage: storage)
+        guard let webdav = store.settings.webdav, webdav.enabled else {
+            print("同步没开：设置里打开网盘同步再试")
+            exit(1)
+        }
+        let account = webdav.account.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !account.isEmpty else {
+            print("没填账号")
+            exit(1)
+        }
+        guard let password = KeychainStore().password(account: account), !password.isEmpty else {
+            print("钥匙串里没有 \(account) 的密码：回设置里重填一次")
+            exit(2)
+        }
+        let client = WebDAVClient(
+            serverURL: SyncConfiguration.normalizedServer(webdav.server),
+            directory: webdav.directory.isEmpty ? "每日清单" : webdav.directory,
+            credentials: WebDAVCredentials(account: account, password: password)
+        )
+        let service = SyncService(store: store, client: client, paths: paths, storage: storage)
+        print("同步：\(client.serverURL.absoluteString) → \(webdav.directory)")
+
+        let semaphore = DispatchSemaphore(value: 0)
+        var summary = ""
+        Swift.Task {
+            do {
+                let report = try await service.runOnce()
+                var parts = ["上传 \(report.uploadedFiles.count) 个文件"]
+                if !report.inboxFiles.isEmpty { parts.append("收件箱 \(report.inboxFiles.count) 个") }
+                if report.addedTaskCount > 0 { parts.append("新增 \(report.addedTaskCount) 条任务") }
+                if report.rejectedLineCount > 0 { parts.append("看不懂 \(report.rejectedLineCount) 行") }
+                if let message = report.message { parts.append(message) }
+                summary = "成功：" + parts.joined(separator: "，")
+            } catch {
+                summary = "失败：" + ((error as? WebDAVError)?.errorDescription ?? error.localizedDescription)
+            }
+            semaphore.signal()
+        }
+        semaphore.wait()
+        print(summary)
+        exit(summary.hasPrefix("成功") ? 0 : 3)
+    }
+
     /// 排查用：`DailyTask --dump-state` 打印今天算哪天、有多少任务、各在哪天。
     static func dumpStateIfRequested() {
         guard CommandLine.arguments.contains("--dump-state") else { return }

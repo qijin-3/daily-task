@@ -175,28 +175,81 @@ public struct AppState: Codable, Equatable, Sendable {
 
 // MARK: - 设置（settings.json，不含密码）
 
+/// 同步方式。默认自动：本机一改就传，另外定时看一眼网盘上有没有新任务。
+public enum SyncMode: String, Codable, CaseIterable, Sendable {
+    case automatic
+    case manual
+    case scheduled
+
+    public var title: String {
+        switch self {
+        case .automatic: return "自动"
+        case .manual: return "手动"
+        case .scheduled: return "定时"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .automatic: return "改动后自动上传；也会定时检查网盘上的新任务"
+        case .manual: return "只有点「立即同步」时才同步"
+        case .scheduled: return "按下面的间隔定时同步"
+        }
+    }
+}
+
 public struct WebDAVSettings: Codable, Equatable, Sendable {
-    /// 固定为坚果云地址，留着字段方便以后换。
+    /// 任意 WebDAV 服务器地址，默认坚果云。
     public var server: String
     public var account: String
-    /// 坚果云上的目录，默认 `每日清单`。
+    /// 网盘上的目录，默认 `每日清单`；可以多级，如 `备份/每日清单`。
     public var directory: String
     public var enabled: Bool
-    /// 是否已经往钥匙串里存过应用密码。
+    /// 是否已经往钥匙串里存过密码。
     public var hasPassword: Bool
+    public var syncMode: SyncMode
+    /// 自动模式下检查网盘、定时模式下同步的间隔（分钟）。
+    public var intervalMinutes: Int
 
     public init(
         server: String = "https://dav.jianguoyun.com/dav/",
         account: String = "",
         directory: String = "每日清单",
         enabled: Bool = false,
-        hasPassword: Bool = false
+        hasPassword: Bool = false,
+        syncMode: SyncMode = .automatic,
+        intervalMinutes: Int = 10
     ) {
         self.server = server
         self.account = account
         self.directory = directory
         self.enabled = enabled
         self.hasPassword = hasPassword
+        self.syncMode = syncMode
+        self.intervalMinutes = Self.clampInterval(intervalMinutes)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case server, account, directory, enabled, hasPassword, syncMode, intervalMinutes
+    }
+
+    /// 旧版 settings.json 没有同步方式和间隔，读不到就按默认值走。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        server = try container.decodeIfPresent(String.self, forKey: .server)
+            ?? "https://dav.jianguoyun.com/dav/"
+        account = try container.decodeIfPresent(String.self, forKey: .account) ?? ""
+        directory = try container.decodeIfPresent(String.self, forKey: .directory) ?? "每日清单"
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        hasPassword = try container.decodeIfPresent(Bool.self, forKey: .hasPassword) ?? false
+        syncMode = try container.decodeIfPresent(SyncMode.self, forKey: .syncMode) ?? .automatic
+        intervalMinutes = Self.clampInterval(
+            try container.decodeIfPresent(Int.self, forKey: .intervalMinutes) ?? 10
+        )
+    }
+
+    private static func clampInterval(_ minutes: Int) -> Int {
+        min(max(minutes, 1), 1440)
     }
 }
 

@@ -19,32 +19,36 @@ public struct WebDAVCredentials: Sendable {
 
 // MARK: - 错误
 
-/// 失败原因要说人话，界面上直接显示（TESTING「坚果云密码错：显示明确的失败原因，不无限重试」）。
+/// 失败原因要说人话，界面上直接显示；不写网盘返回的原始英文。
 public enum WebDAVError: LocalizedError, Equatable {
     case notConfigured
     case unauthorized
     case notFound
     case rateLimited
     case offline
+    /// 409：目录建不出来，通常是地址或目录名不对。
+    case conflict
     case unexpectedStatus(Int)
     case badPayload(String)
 
     public var errorDescription: String? {
         switch self {
         case .notConfigured:
-            return "还没填坚果云账号"
+            return "还没填网盘账号"
         case .unauthorized:
-            return "坚果云的账号或应用密码不对"
+            return "网盘账号或密码不对"
         case .notFound:
-            return "坚果云上找不到这个目录"
+            return "网盘上找不到这个目录"
         case .rateLimited:
-            return "坚果云暂时限流，过一会儿再试"
+            return "网盘暂时限流，过一会儿再试"
         case .offline:
             return "现在没联网，等联网后自动补传"
+        case .conflict:
+            return "网盘不认这个目录（409），检查服务器地址和目录名"
         case .unexpectedStatus(let code):
-            return "坚果云返回了 \(code)"
+            return "网盘返回了 \(code)"
         case .badPayload(let detail):
-            return "坚果云返回的内容看不懂：\(detail)"
+            return "网盘返回的内容看不懂：\(detail)"
         }
     }
 
@@ -53,7 +57,7 @@ public enum WebDAVError: LocalizedError, Equatable {
         switch self {
         case .offline, .rateLimited, .unexpectedStatus:
             return true
-        case .notConfigured, .unauthorized, .notFound, .badPayload:
+        case .notConfigured, .unauthorized, .notFound, .conflict, .badPayload:
             return false
         }
     }
@@ -95,13 +99,18 @@ public enum RetryPolicy {
 
 // MARK: - 客户端
 
-/// 坚果云 WebDAV 的最小客户端：PUT、PROPFIND、MKCOL、DELETE。
+/// 通用 WebDAV 的最小客户端：PUT、PROPFIND、MKCOL、GET、MOVE、DELETE。
 ///
-/// 只做同步要用的四个动作，不做通用 WebDAV 库。
+/// 坚果云、Nextcloud、群晖等支持 WebDAV 的网盘都用同一套请求；
+/// 服务器地址和目录都由设置提供，不写死某一家。
 public final class WebDAVClient {
+    public let serverURL: URL
+    public let directory: String
     public let directoryURL: URL
     public let credentials: WebDAVCredentials
     private let session: URLSession
+    /// 目录建过一次就够；设置改了会换新客户端。
+    private var collectionsReady = false
 
     public init(
         serverURL: URL = URL(string: "https://dav.jianguoyun.com/dav/")!,
@@ -109,22 +118,50 @@ public final class WebDAVClient {
         credentials: WebDAVCredentials,
         session: URLSession = .shared
     ) {
-        var url = serverURL
-        for component in directory.split(separator: "/") {
-            url.appendPathComponent(String(component))
-        }
-        self.directoryURL = url
+        self.serverURL = serverURL
+        self.directory = directory
         self.credentials = credentials
         self.session = session
+
+        var url = serverURL
+        for component in Self.components(of: directory) {
+            url.appendPathComponent(component)
+        }
+        self.directoryURL = url
+    }
+
+    /// 目录名可能写成 `每日清单` 或 `备份/每日清单`；过滤掉空段和 `..`。
+    private static func components(of path: String) -> [String] {
+        path.split(separator: "/")
+            .map(String.init)
+            .filter { !$0.isEmpty && $0 != "." && $0 != ".." }
     }
 
     public func url(for path: String) -> URL {
         guard !path.isEmpty else { return directoryURL }
         var url = directoryURL
-        for component in path.split(separator: "/") {
-            url.appendPathComponent(String(component))
+        for component in Self.components(of: path) {
+            url.appendPathComponent(component)
         }
         return url
+    }
+
+    /// 把配置里的目录和同步用到的子目录建出来。
+    ///
+    /// 这一步不能省：目录不存在时 PUT 会返回 409（父目录没有），
+    /// 以前把 MKCOL 的错误吞掉了，界面上就只看到「网盘返回了 409」。
+    public func ensureCollections(force: Bool = false) async throws {
+        guard force || !collectionsReady else { return }
+
+        var url = serverURL
+        for component in Self.components(of: directory) {
+            url.appendPathComponent(component)
+            try await mkcol(absolute: url)
+        }
+        for sub in ["days", "projects", "inbox", "inbox/done", "inbox/rejected"] {
+            try await mkcol(sub)
+        }
+        collectionsReady = true
     }
 
     /// 上传/覆盖一个文件。
@@ -177,7 +214,11 @@ public final class WebDAVClient {
     }
 
     public func mkcol(_ path: String) async throws {
-        var request = URLRequest(url: url(for: path))
+        try await mkcol(absolute: url(for: path))
+    }
+
+    private func mkcol(absolute url: URL) async throws {
+        var request = URLRequest(url: url)
         request.httpMethod = "MKCOL"
         request.setValue(credentials.basicAuthHeader, forHTTPHeaderField: "Authorization")
         do {
@@ -221,6 +262,8 @@ public final class WebDAVClient {
             throw WebDAVError.notFound
         case 405:
             throw WebDAVError.unexpectedStatus(405)
+        case 409:
+            throw WebDAVError.conflict
         case 429, 503:
             throw WebDAVError.rateLimited
         default:

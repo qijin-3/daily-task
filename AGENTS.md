@@ -1,6 +1,6 @@
 # 每日清单（Daily Task）：项目执行入口
 
-macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，同步到坚果云 WebDAV，供本机 App 和另一台机器上的 agent 共同读写。
+macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，同步到 WebDAV 网盘（默认坚果云），供本机 App 和另一台机器上的 agent 共同读写。
 
 ## 开始条件
 
@@ -24,7 +24,7 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 
 - 本地目录：`/Users/mac_jin/Documents/Side Project/Daily-Task`。
 - 平台：macOS，原生 SwiftUI。三个 target：菜单栏 App、WidgetKit 小组件、共享库。
-- 数据归属：本机 App Group 容器为唯一真源；坚果云 WebDAV 是镜像与 agent 交换区。
+- 数据归属：本机 App Group 容器为唯一真源；WebDAV 网盘是镜像与 agent 交换区。
 - 不面向 App Store，自签名分发，只给用户自己用。
 - 本机只有 Command Line Tools，**没有 Xcode**。工程现在用 Swift Package 组织（见 `ARCHITECTURE.md`「工程与构建」），还没有 `.xcodeproj`、没有小组件 target。
 
@@ -36,7 +36,7 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 |---|---|---|
 | 1 | 共享库 + 本地数据 + 顺延 + 清单界面 + 隐藏已完成 | R1–R3、R7、R13 走通，数据能落盘并在重启后还在 |
 | 2 | 项目视图 + 晚间提醒 + 日期切换 | R4–R5、R11–R12 走通 |
-| 3 | 坚果云 WebDAV 同步 + agent 读与写 | R8–R10 在真实坚果云目录上跑通，断网可用、恢复后补传 |
+| 3 | WebDAV 同步 + agent 读与写 | R8–R10 在真实网盘目录上跑通，断网可用、恢复后补传 |
 | 4 | 桌面小组件（**暂缓**：等 Xcode，用户已确认先只做菜单栏） | R6 走通，含重启 Mac 后状态与勾选 |
 
 关键风险：网盘限流与请求频率、小组件刷新节流、App 与小组件同时写同一份数据的并发。这三处必须按真实环境测，模拟通过不算数。
@@ -53,7 +53,8 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 - 数据在哪：`./.build/debug/DailyTask --print-paths`。现在落在 App Group 容器 `~/Library/Group Containers/group.local.dailytask/`。
 - 确认菜单栏图标真的建出来了：`./.build/debug/DailyTask --status-check`。
 - 排查时想跳过系统通知授权：启动前设 `DAILYTASK_NO_REMINDERS=1`。
-- 配坚果云：打开 App → 设置 → 坚果云同步，填账号、目录、应用密码（坚果云后台「安全选项」里生成）。密码只进钥匙串。
+- 配网盘：打开 App → 设置 → 网盘同步（WebDAV），填地址、账号、目录、授权密码。坚果云的地址是 `https://dav.jianguoyun.com/dav/`，应用密码在后台「安全选项」里生成。密码只进钥匙串。
+- 同步自检：`./.build/debug/DailyTask --sync-check`，打印一次同步的结果，不进界面。
 - 同一个数据目录只能开一份：再开会自动退出，并把已开那份的清单窗口叫出来。自检要并存多份时，启动前设 `DAILYTASK_ALLOW_MULTIPLE=1`。
 
 还缺的（等 Xcode）：真正的 Xcode 工程、小组件 target、签名团队、`xcodebuild test`。

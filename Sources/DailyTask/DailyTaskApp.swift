@@ -12,6 +12,7 @@ struct DailyTaskApp: App {
         //   DailyTask --status-check            确认菜单栏图标建出来了
         PreviewRenderer.renderIfRequested()
         Diagnostics.printIfRequested()
+        Diagnostics.syncCheckIfRequested()
         Diagnostics.dumpStateIfRequested()
         Diagnostics.checkStatusItemIfRequested()
         Diagnostics.probeStatusIfRequested()

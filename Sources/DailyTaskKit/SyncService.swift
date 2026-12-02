@@ -45,10 +45,8 @@ public final class SyncService {
         let files = try LocalExporter.files(state: store.state, snapshots: snapshots, today: store.today)
         try LocalExporter.write(files: files, paths: paths, storage: storage)
 
-        // 2. 目录（幂等，已存在时 MKCOL 返回 405，客户端已吞掉）
-        for directory in ["days", "projects", "inbox", "inbox/done", "inbox/rejected"] {
-            try? await client.mkcol(directory)
-        }
+        // 2. 目录（幂等，第一次同步必须先建出来，否则 PUT 会 409）
+        try await client.ensureCollections()
 
         // 3. 只传变了的（省请求，避开限流）
         var syncState = loadSyncState()

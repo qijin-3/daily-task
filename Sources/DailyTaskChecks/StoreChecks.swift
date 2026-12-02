@@ -21,6 +21,7 @@ enum StoreChecks {
         try importantPrefixWins()
         try hideCompletedSurvivesRestart()
         try settingsFileWritten()
+        try webdavSyncSettings()
         try emptyInputIgnored()
         try sorting()
         try manualOrder()
@@ -234,6 +235,24 @@ enum StoreChecks {
         let text = String(decoding: data, as: UTF8.self)
         expect(text.contains("\"reminderHour\""), "设置里要有提醒小时")
         expectEqual(makeStore("2026-12-01", storage: storage).settings.reminderTimeText, "20:30")
+    }
+
+    /// 旧版 settings.json 没有同步方式和间隔，要能按默认值读出来。
+    private static func webdavSyncSettings() throws {
+        let legacy = #"{"server":"https://example.com/dav/","account":"me","directory":"清单","enabled":true,"hasPassword":true}"#
+        let webdav = try JSONCoding.decode(WebDAVSettings.self, from: Data(legacy.utf8))
+        expectEqual(webdav.syncMode, .automatic, "旧设置默认自动同步")
+        expectEqual(webdav.intervalMinutes, 10, "旧设置默认 10 分钟")
+        expectEqual(webdav.server, "https://example.com/dav/")
+
+        let scheduled = WebDAVSettings(syncMode: .scheduled, intervalMinutes: 30)
+        let roundTrip = try JSONCoding.encode(scheduled)
+        let decoded = try JSONCoding.decode(WebDAVSettings.self, from: roundTrip)
+        expectEqual(decoded.syncMode, .scheduled)
+        expectEqual(decoded.intervalMinutes, 30)
+
+        expectEqual(WebDAVSettings(intervalMinutes: 5000).intervalMinutes, 1440, "间隔最多一天")
+        expectEqual(WebDAVSettings(intervalMinutes: 0).intervalMinutes, 1, "间隔最少 1 分钟")
     }
 
     // MARK: - 输入

@@ -16,6 +16,7 @@ enum SyncConfiguration {
               !password.isEmpty
         else { return nil }
         return WebDAVClient(
+            serverURL: normalizedServer(webdav.server),
             directory: webdav.directory.isEmpty ? "每日清单" : webdav.directory,
             credentials: WebDAVCredentials(account: account, password: password)
         )
@@ -24,9 +25,32 @@ enum SyncConfiguration {
     static func isConfigured(settings: AppSettings) -> Bool {
         makeClient(settings: settings) != nil
     }
+
+    /// 地址可以不带 https、结尾不带斜杠；填错就退回默认的坚果云。
+    static func normalizedServer(_ raw: String) -> URL {
+        let fallback = URL(string: "https://dav.jianguoyun.com/dav/")!
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return fallback }
+        if !text.contains("://") { text = "https://" + text }
+        guard var components = URLComponents(string: text), components.host != nil else {
+            return fallback
+        }
+        components.scheme = components.scheme ?? "https"
+        if components.path.isEmpty {
+            components.path = "/"
+        } else if !components.path.hasSuffix("/") {
+            components.path += "/"
+        }
+        return components.url ?? fallback
+    }
 }
 
-/// 管同步的节奏：改动后停 5 秒合并一次，每 10 分钟收一次 inbox，失败按 5s/30s/2min/10min 退避重试。
+/// 管同步的节奏，三种方式：
+/// - 自动：本机改动后停 5 秒合并一次上传；另按间隔检查网盘上的新任务。
+/// - 手动：只在用户点「立即同步」时跑。
+/// - 定时：按设置的间隔跑。
+///
+/// 失败按 5s/30s/2min/10min 退避重试（手动模式不偷偷重试）。
 @MainActor
 final class SyncCoordinator: ObservableObject {
     static let shared = SyncCoordinator()
@@ -58,15 +82,15 @@ final class SyncCoordinator: ObservableObject {
     @Published private(set) var lastReport: SyncReport?
 
     private var model: AppModel?
+    private var client: WebDAVClient?
     private var debounceItem: DispatchWorkItem?
     private var retryItem: DispatchWorkItem?
-    private var pollTimer: Timer?
+    private var timer: Timer?
     private var retryAttempt = 0
     private var isSyncing = false
     private var started = false
 
     private let debounceInterval: TimeInterval = 5
-    private let pollInterval: TimeInterval = 600
 
     func start(model: AppModel) {
         guard !started else { return }
@@ -78,39 +102,76 @@ final class SyncCoordinator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.scheduleSync()
+            MainActor.assumeIsolated { self?.scheduleSync() }
         }
 
-        pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { _ in
-            DispatchQueue.main.async { self.syncNow() }
+        NotificationCenter.default.addObserver(
+            forName: .dailyTaskSettingsDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applySettings() }
         }
 
-        refreshStatus()
-        if SyncConfiguration.isConfigured(settings: model.settings) {
-            syncNow()
-        }
+        applySettings(syncOnStart: true)
     }
 
-    /// 本地改完之后：停 5 秒合并成一次上传。
+    /// 设置变了（方式、间隔、地址）就重排定时器；不额外发请求。
+    func applySettings(syncOnStart: Bool = false) {
+        debounceItem?.cancel()
+        retryItem?.cancel()
+        timer?.invalidate()
+        timer = nil
+
+        guard let model,
+              let webdav = model.settings.webdav,
+              webdav.enabled,
+              let client = SyncConfiguration.makeClient(settings: model.settings)
+        else {
+            self.client = nil
+            if status == .syncing { return }
+            status = .off
+            return
+        }
+
+        self.client = client
+        if status == .off { status = .idle }
+
+        let interval = TimeInterval(max(webdav.intervalMinutes, 1) * 60)
+        switch webdav.syncMode {
+        case .manual:
+            break
+        case .automatic, .scheduled:
+            let t = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+                Swift.Task { @MainActor in self?.syncNow() }
+            }
+            t.tolerance = min(60, interval * 0.1)
+            timer = t
+        }
+
+        if syncOnStart, webdav.syncMode != .manual { syncNow() }
+    }
+
+    /// 本地改完之后：停 5 秒合并成一次上传。只有自动模式这样做。
     func scheduleSync() {
         // 同步过程中自己也会写数据（agent 的任务），不因此再排一次。
         guard !isSyncing else { return }
-        guard SyncConfiguration.isConfigured(settings: model?.settings ?? AppSettings()) else { return }
+        guard let webdav = model?.settings.webdav,
+              webdav.enabled,
+              webdav.syncMode == .automatic,
+              client != nil
+        else { return }
+
         debounceItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
             self?.syncNow()
         }
         debounceItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + debounceInterval, execute: item)
-        if status == .off { status = .idle }
     }
 
     func syncNow() {
-        guard let model, !isSyncing else { return }
-        guard let client = SyncConfiguration.makeClient(settings: model.settings) else {
-            status = .off
-            return
-        }
+        guard let model, let client, !isSyncing else { return }
         isSyncing = true
         status = .syncing
 
@@ -151,6 +212,9 @@ final class SyncCoordinator: ObservableObject {
             if !retryable { model?.showToast(message, seconds: 3.6) }
             return
         }
+        // 手动模式不偷偷重试，失败就停在界面上。
+        guard model?.settings.webdav?.syncMode != .manual else { return }
+
         let delay = RetryPolicy.delay(forAttempt: retryAttempt)
         retryAttempt += 1
         retryItem?.cancel()

@@ -1,5 +1,28 @@
 import SwiftUI
 
+/// 设置页卡片：白底、细描边、圆角，无阴影（2026-12-02 用户明确要求）。
+struct SettingsCard<Content: View>: View {
+    let title: String
+    private let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.secondary)
+            content
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+}
+
 /// 细进度条。填充用 ink，不用彩色。
 struct ProgressBar: View {
     let done: Int
