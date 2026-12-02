@@ -1,0 +1,8 @@
+# 构建产物
+.build/
+.swiftpm/
+
+# 系统与编辑器
+.DS_Store
+xcuserdata/
+*.xcuserstate

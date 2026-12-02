@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>每日清单 · 界面预览</title>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" />
+<style>
+  :root{
+    --ink:#111112; --secondary:#8A8A8E; --tertiary:#B0B0B5;
+    --hairline:#E4E4E6; --dashed:#D9D9DC; --paper:#FFFFFF; --field:#FFFFFF;
+    --accent:#FF3B30; --hover:rgba(17,17,18,.03); --track:rgba(17,17,18,.05); --page:#F2F2F4;
+  }
+  [data-theme="dark"]{
+    --ink:#F2F2F4; --secondary:#9B9BA0; --tertiary:#6E6E74;
+    --hairline:#2C2C2E; --dashed:#3A3A3D; --paper:#131315; --field:#1C1C1F;
+    --accent:#FF453A; --hover:rgba(242,242,244,.05); --track:rgba(242,242,244,.08); --page:#000;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--page); color:var(--ink);
+    font:14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:24px; min-height:100vh;
+  }
+  .toolbar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:20px; font-size:12px; color:var(--secondary)}
+  .toolbar button{
+    font:inherit; font-size:12px; padding:5px 10px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--hairline); background:var(--paper); color:var(--ink);
+  }
+  .toolbar button[aria-pressed="true"]{border-color:var(--ink); font-weight:600}
+  .toolbar .sep{width:1px; height:18px; background:var(--hairline)}
+  .iconbtn{background:none; border:0; padding:0; cursor:pointer; color:var(--secondary); font-size:15px; line-height:1; display:grid; place-items:center; width:18px; height:18px}
+  .iconbtn:hover{color:var(--ink)}
+  .seg-toggle{border:1px solid var(--hairline); background:transparent; color:var(--tertiary);
+              font:inherit; font-size:12px; padding:5px 9px; border-radius:7px; cursor:pointer}
+  .seg-toggle.on{border-color:var(--accent); background:rgba(255,59,48,.1); color:var(--accent); font-weight:600}
+  .stage{display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start}
+
+  /* ---------- 菜单栏弹窗 ---------- */
+  .panel{
+    width:380px; background:var(--paper); border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.16); overflow:hidden;
+    display:flex; flex-direction:column;
+  }
+  .head{padding:12px 16px 10px}
+  .topline{display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+           font-size:11.5px; color:var(--secondary); font-variant-numeric:tabular-nums}
+  .topline .actions{display:flex; gap:14px; font-size:11.5px; color:var(--secondary)}
+  .topline .actions span{cursor:pointer}
+  .head-row{display:flex; align-items:center; gap:8px; margin-top:4px}
+  .bar-inline{margin-left:auto; display:flex; align-items:baseline; gap:10px; font-size:11.5px; color:var(--tertiary); white-space:nowrap}
+  .bar-inline .chip{color:var(--secondary); cursor:pointer}
+  .bar-inline .chip.on{color:var(--accent)}
+  .chev{font-size:15px; color:var(--tertiary); width:16px; text-align:center; cursor:pointer; user-select:none}
+  .nav{display:flex; gap:4px}
+  .hero{display:flex; align-items:center; gap:8px; cursor:pointer}
+  .hero b{font-size:26px; font-weight:700; letter-spacing:-.01em}
+  .cal{display:none; margin-top:8px}
+  .cal.open{display:block}
+  .cal-head{display:flex; align-items:center; justify-content:space-between; font-size:12.5px; color:var(--secondary); padding:0 4px}
+  .cal-head span{cursor:pointer; color:var(--tertiary)}
+  .cal-week,.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-top:6px}
+  .cal-week span{text-align:center; font-size:10.5px; color:var(--tertiary)}
+  .cell{height:28px; display:grid; place-items:center; font-size:12px; border-radius:50%; position:relative; cursor:pointer}
+  .cell.sel{background:var(--ink); color:var(--paper)}
+  .cell.today{outline:1px solid var(--accent); color:var(--accent)}
+  .cell.has::after{content:""; position:absolute; bottom:3px; width:3px; height:3px; border-radius:50%; background:var(--tertiary)}
+  .cal-foot{display:flex; justify-content:space-between; font-size:11.5px; margin-top:10px; padding:0 4px; color:var(--tertiary)}
+  .cal-foot b{color:var(--accent); font-weight:400}
+  .cal-foot b.off{color:var(--tertiary)}
+
+  .body{padding:0 16px 8px}
+  .bar{display:flex; align-items:center; gap:8px; padding:12px 0 2px; font-size:11.5px; color:var(--tertiary)}
+  .bar .chip{margin-left:auto; color:var(--secondary); cursor:pointer}
+  .bar .chip.on{color:var(--accent)}
+  .group{display:flex; align-items:center; gap:8px; padding:16px 0 6px; font-size:11px; letter-spacing:.09em; color:var(--secondary); font-weight:600; cursor:pointer; user-select:none}
+  .group .caret{font-size:9px; color:var(--tertiary); letter-spacing:0}
+  .group .gdot{width:6px; height:6px; border-radius:50%; background:var(--accent)}
+  .group.other .gdot{background:var(--tertiary)}
+  .group .n{margin-left:auto; letter-spacing:0; color:var(--secondary); font-weight:400; font-size:11px}
+  .sum{padding:12px 0 4px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px}
+  .sum .hero-num{font-size:26px; font-weight:700; letter-spacing:-.01em; font-variant-numeric:tabular-nums; color:var(--ink)}
+  .sum .trend{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--secondary); margin-top:4px}
+  .sum .trend i{font-size:13px}
+  .sum .badge{font-size:10.5px; color:var(--tertiary)}
+  .row{display:flex; align-items:flex-start; gap:12px; padding:11px 0; cursor:default}
+  .row[draggable="true"]{cursor:grab}
+  .row.drag-over{box-shadow:inset 0 2px 0 var(--accent)}
+  .row.dragging{opacity:.4}
+  .row .circle{width:18px; height:18px; border-radius:50%; border:1.5px solid var(--hairline); margin-top:1px; flex:0 0 auto; cursor:pointer; display:grid; place-items:center}
+  .row.done .circle{background:var(--secondary); border-color:transparent; color:#fff; font-size:10px}
+  .row .main{flex:1; min-width:0}
+  .row .t{font-size:14.5px; line-height:1.45; word-break:break-word}
+  .row.done .t{color:var(--ink)}
+  .row .sub{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--tertiary); margin-top:3px}
+  .ptag{font-size:10.5px; color:var(--secondary); border:1px solid var(--hairline); border-radius:6px; padding:2px 6px; cursor:pointer}
+  .ptag:hover{color:var(--ink); background:var(--hover)}
+  .row .tail{font-size:11.5px; color:var(--tertiary); white-space:nowrap; font-variant-numeric:tabular-nums}
+  .row .move{font-size:11px; color:var(--tertiary); cursor:pointer; display:none}
+  .row:hover{background:var(--hover)}
+  .row:hover .move{display:block}
+  .row:hover .tail{display:none}
+  hr.dash{border:0; border-top:1px dashed var(--dashed); margin:0}
+  .empty{text-align:center; padding:34px 16px}
+  .empty .et{font-size:14.5px; font-weight:600; color:var(--secondary)}
+  .empty .el{font-size:13px; color:var(--tertiary); margin-top:5px}
+  .empty .link{font-size:12.5px; color:var(--accent); margin-top:8px; cursor:pointer}
+
+  .foot{padding:10px 14px 10px}
+  .input-row{display:flex; align-items:center; gap:10px}
+  .seg{display:flex; gap:10px; font-size:12px; color:var(--tertiary)}
+  .seg b{color:var(--ink); font-weight:600}
+  .input{
+    flex:1; border:1px solid var(--hairline); background:var(--field); border-radius:10px;
+    padding:8px 10px; font-size:13.5px; color:var(--ink);
+  }
+  .input.focus{border-color:var(--accent)}
+  .hint{display:flex; justify-content:space-between; font-size:11.5px; color:var(--tertiary); margin-top:7px}
+  .entries{display:flex; gap:14px; align-items:center; font-size:11.5px; color:var(--secondary); margin-top:9px}
+  .entries .sync{margin-left:auto; display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--tertiary)}
+  .entries .sync i{width:5px; height:5px; border-radius:50%; background:var(--secondary)}
+
+  /* ---------- 主窗口 ---------- */
+  .win{width:560px; background:var(--paper); border-radius:12px; box-shadow:0 18px 50px rgba(0,0,0,.16); overflow:hidden}
+  .win-head{display:flex; align-items:center; gap:16px; padding:14px 20px 10px}
+  .win-head .title{font-size:15px; font-weight:600}
+  .tabs{display:flex; gap:2px; margin-left:auto; background:var(--track); border-radius:9px; padding:2px}
+  .tab{font-size:12px; color:var(--tertiary); padding:5px 12px; border-radius:7px; border:1px solid transparent; cursor:pointer}
+  .tab.on{color:var(--ink); font-weight:600; background:var(--paper); border-color:var(--hairline)}
+  .win-body{padding:20px}
+  .win-body h2{font-size:15px; font-weight:600; margin:0 0 4px}
+  .win-body .desc{font-size:12.5px; color:var(--tertiary); margin-bottom:16px}
+  .prow{display:flex; align-items:center; gap:12px; padding:13px 14px; cursor:pointer; border:1px solid var(--hairline); border-radius:12px; background:var(--paper); margin-bottom:10px}
+  .prow:hover{background:var(--hover)}
+  .prow .nm{font-size:14.5px}
+  .prow .meta{font-size:11.5px; color:var(--tertiary); margin-top:3px}
+  .prow .pct{margin-left:auto; font-size:12px; color:var(--secondary); font-variant-numeric:tabular-nums}
+  .prow .arrow{color:var(--tertiary); font-size:11px}
+  .rrow{display:flex; align-items:center; gap:12px; padding:11px 6px; font-size:12.5px}
+  .rrow:hover{background:var(--hover)}
+  .rrow .d{width:92px; color:var(--secondary); font-variant-numeric:tabular-nums}
+  .rrow.empty .d{color:var(--tertiary)}
+  .rrow.empty:hover{background:transparent; cursor:default}
+  .rrow.today .d{color:var(--ink); font-weight:600}
+  .track{flex:1; height:3px; background:var(--hairline); border-radius:99px; overflow:hidden}
+  .track i{display:block; height:100%; background:var(--ink)}
+  .rrow .v{width:44px; text-align:right; color:var(--tertiary); font-variant-numeric:tabular-nums}
+  .sec{padding:16px; border:1px solid var(--hairline); border-radius:12px; background:var(--paper); margin-bottom:12px}
+  .sec h3{font-size:12px; color:var(--secondary); font-weight:600; margin:0 0 10px}
+  .ctl{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--secondary); margin-bottom:8px}
+  .ctl .val{color:var(--ink)}
+  .switch{width:34px; height:20px; border-radius:99px; background:var(--hairline); position:relative}
+  .switch.on{background:var(--accent)}
+  .switch i{position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.15s}
+  .switch.on i{left:16px}
+  .field-line{flex:1; border:1px solid var(--hairline); border-radius:8px; padding:6px 9px; font-size:12.5px; color:var(--tertiary)}
+  .note{font-size:11.5px; color:var(--tertiary)}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="toolbar">
+  <span>状态</span>
+  <button data-state="today" aria-pressed="true">今天</button>
+  <button data-state="hidden">隐藏已完成</button>
+  <button data-state="alldone">都做完了</button>
+  <button data-state="yesterday">昨天</button>
+  <button data-state="norecord">没有记录</button>
+  <button data-state="empty">空</button>
+  <button data-state="calendar">日历</button>
+  <span class="sep"></span>
+  <button id="themeBtn">切深色</button>
+</div>
+
+<div class="stage">
+  <!-- 菜单栏弹窗 -->
+  <div class="panel" id="panel">
+    <div class="head">
+      <div class="topline">
+        <span id="dateText">12月1日</span>
+        <span class="actions">
+          <button class="iconbtn" title="项目"><i class="ph ph-folder-simple"></i></button>
+          <button class="iconbtn" title="记录"><i class="ph ph-chart-bar"></i></button>
+          <button class="iconbtn" title="设置"><i class="ph ph-gear"></i></button>
+        </span>
+      </div>
+      <div class="head-row">
+        <span class="chev" data-nav="-1"><i class="ph ph-caret-left"></i></span>
+        <span class="hero" id="hero"><b id="heroText">今天</b></span>
+        <span class="chev" data-nav="1"><i class="ph ph-caret-right"></i></span>
+        <span class="bar-inline" id="barInline"></span>
+      </div>
+      <div class="cal" id="cal">
+        <div class="cal-head"><span>‹</span><span>2026 年 12 月</span><span>›</span></div>
+        <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-foot"><b class="off">回到今天</b><span>有记录的日子带小点</span></div>
+      </div>
+    </div>
+    <div class="body" id="body"></div>
+    <div class="foot" id="foot"></div>
+  </div>
+
+  <!-- 主窗口 -->
+  <div class="win">
+    <div class="win-head">
+      <div class="title">每日清单</div>
+      <div class="tabs">
+        <div class="tab on" data-tab="projects">项目</div>
+        <div class="tab" data-tab="records">记录</div>
+        <div class="tab" data-tab="settings">设置</div>
+      </div>
+    </div>
+    <div class="win-body" id="winBody"></div>
+  </div>
+</div>
+
+<script>
+const tasks = [
+  {id:'t1', t:'回邮件给张总',   done:true,  g:'important', p:null,    carried:0},
+  {id:'t2', t:'交报销单',       done:false, g:'important', p:'日常',  carried:2},
+  {id:'t3', t:'确认周五的场地', done:false, g:'important', p:'活动',  carried:0},
+  {id:'t4', t:'买牛奶',         done:true,  g:'other',     p:null,    carried:0},
+  {id:'t5', t:'看那篇文章',     done:false, g:'other',     p:'学习',  carried:1},
+  {id:'t6', t:'把旅行清单发群里', done:false, g:'other',   p:null,    carried:0, agent:true},
+];
+const yesterday = [
+  {t:'交报销单', done:false, g:'important', p:'日常', res:'carried', to:'12-02'},
+  {t:'确认周五的场地', done:false, g:'important', p:'活动', res:'carried', to:'12-02'},
+  {t:'回邮件给张总', done:true, g:'important', p:null, res:'done'},
+  {t:'买牛奶', done:true, g:'other', p:null, res:'done'},
+];
+let state = 'today';
+let hidden = false;
+let collapsed = { important:false, other:false };
+let dragId = null;
+let groupOn = false;
+
+const $ = s => document.querySelector(s);
+
+function groupTasks(g){
+  return tasks.filter(t => t.g === g && !(hidden && t.done));
+}
+
+function rowHTML(t){
+  const sub = t.agent ? `<div class="sub"><span>来自 agent</span></div>` : '';
+  return `<div class="row ${t.done?'done':''}" draggable="true" data-id="${t.id}" data-group="${t.g}">
+    <span class="circle">${t.done?'<i class="ph ph-check"></i>':''}</span>
+    <span class="main">
+      <div class="t">${t.t}</div>
+      ${sub}
+    </span>
+    ${t.p?`<span class="ptag">#${t.p}</span>`:''}
+  </div>`;
+}
+
+function groupHTML(g, label){
+  const list = groupTasks(g);
+  const isCollapsed = collapsed[g];
+  const head = `<div class="group ${g==='important'?'':'other'}" data-group-head="${g}">
+      <span class="gdot"></span>${label}<span class="caret"><i class="ph ${isCollapsed?'ph-caret-right':'ph-caret-down'}"></i></span>
+      <span class="n">${list.length}</span></div>`;
+  if (isCollapsed) return head;
+  if (!list.length) {
+    return head + `<div class="sub" style="padding:8px 0 4px">这一组还空着。拖一条进来，或者按 ⌘ + 回车 加一条重要的。</div>`;
+  }
+  return head + list.map((t,i)=> rowHTML(t) + (i<list.length-1?'<hr class="dash">':'')).join('');
+}
+
+function renderPanel(){
+  const body = $('#body'), foot = $('#foot'), bar = $('#barInline');
+  const isPast = (state === 'yesterday' || state === 'norecord');
+  const isToday = !isPast;
+
+  $('#heroText').textContent = isToday ? '今天' : (state === 'yesterday' ? '周一' : '周四');
+  $('#dateText').textContent = isToday ? '12月1日 周二'
+    : (state === 'yesterday') ? '11月30日 周一 · 昨天' : '11月27日 周五 · 4 天前';
+  $('#cal').classList.toggle('open', state === 'calendar');
+
+  if (isPast || state === 'empty' || state === 'alldone'){
+    bar.innerHTML = '';
+  } else {
+    const shown = hidden ? tasks.filter(t=>!t.done) : tasks;
+    const doneCount = tasks.filter(t=>t.done).length;
+    bar.innerHTML = `<span>${hidden ? shown.length + ' 条没做完' : '共 ' + shown.length + ' 条 · 已完成 ' + doneCount}</span>
+      <span class="chip ${hidden?'on':''}">${hidden ? '显示' : '隐藏'}</span>`;
+  }
+
+  if (state === 'empty'){
+    body.innerHTML = `<div class="empty"><div class="et">今天还是空的</div>
+      <div class="el">在下面输入一行，回车就加进来。</div>
+      <div class="el">昨天没做完的会自动顺延到这里。</div></div>`;
+  } else if (state === 'norecord'){
+    body.innerHTML = `<div class="empty"><div class="et">这天没有记录</div>
+      <div class="el">App 是从 11月30日 周一 开始用的。</div>
+      <div class="el">记录只记排了几条、做完几条。</div></div>`;
+  } else if (state === 'yesterday'){
+    body.innerHTML = `<div class="sum"><div>
+        <div class="hero-num">完成 2 条</div>
+        <div class="trend"><i class="ph ph-arrow-up"></i><span>比前一天多 1 条 · 排了 4 条</span></div>
+      </div><span class="badge">按任务反推</span></div>`
+      + yesterday.map((t,i)=> pastRow(t) + (i<yesterday.length-1?'<hr class="dash">':'')).join('');
+  } else if (state === 'alldone'){
+    body.innerHTML = `<div class="empty"><div class="et">都做完了</div>
+      <div class="el">这天没有剩下的事。</div>
+      <div class="link">显示已完成的 6 条</div></div>`;
+  } else {
+    body.innerHTML = groupHTML('important', '重要') + groupHTML('other', '其他');
+  }
+
+  if (isPast){
+    foot.innerHTML = `<hr class="dash" style="margin:0 0 10px">
+      <div class="hint" style="margin-top:0">
+        <span style="color:var(--tertiary)">过去的日子只读，改不了。</span>
+        <span style="color:var(--accent);cursor:pointer">回到今天</span>
+      </div>`;
+  } else {
+    foot.innerHTML = `<hr class="dash" style="margin:0 0 10px">
+      <div class="input-row">
+        <button class="seg-toggle ${groupOn?'on':''}" id="segToggle">${groupOn?'重要':'其他'}</button>
+        <span class="input focus">要做的事…</span>
+      </div>`;
+  }
+}
+
+function pastRow(t){
+  const tail = t.res === 'carried' ? `顺延到 ${t.to}` : '';
+  return `<div class="row ${t.res === 'done' ? 'done' : ''}">
+    <span class="circle" style="${t.res === 'carried' ? 'font-size:9px;color:var(--tertiary)' : ''}">${t.res === 'done' ? '<i class="ph ph-check"></i>' : (t.res === 'carried' ? '→' : '')}</span>
+    <span class="main">
+      <div class="t">${t.t}</div>
+    </span>
+    ${t.p ? `<span class="ptag">#${t.p}</span>` : ''}
+    ${tail ? `<span class="tail">${tail}</span>` : ''}
+  </div>`;
+}
+
+// 分组开关：不激活=其他，按下=重要
+document.addEventListener('click', e => {
+  if (e.target.closest('#segToggle')){
+    groupOn = !groupOn;
+    renderPanel();
+  }
+});
+
+// 收起 / 展开分组
+$('#body').addEventListener('click', e => {
+  const head = e.target.closest('[data-group-head]');
+  if (head){
+    const g = head.dataset.groupHead;
+    collapsed[g] = !collapsed[g];
+    renderPanel();
+  }
+});
+
+// 拖动排序 / 拖动换组
+$('#body').addEventListener('dragstart', e => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  dragId = row.dataset.id;
+  row.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragId);
+});
+$('#body').addEventListener('dragend', () => {
+  dragId = null;
+  document.querySelectorAll('.row').forEach(r => r.classList.remove('dragging','drag-over'));
+});
+$('#body').addEventListener('dragover', e => {
+  const row = e.target.closest('.row');
+  if (!row || !dragId) return;
+  e.preventDefault();
+  document.querySelectorAll('.row').forEach(r => r.classList.toggle('drag-over', r === row));
+});
+$('#body').addEventListener('drop', e => {
+  const row = e.target.closest('.row');
+  if (!row || !dragId) return;
+  e.preventDefault();
+  const rect = row.getBoundingClientRect();
+  const after = (e.clientY - rect.top) > rect.height / 2;
+  const targetId = row.dataset.id;
+  const targetGroup = row.dataset.group;
+
+  const moved = tasks.find(t => t.id === dragId);
+  if (!moved) return;
+  const from = tasks.indexOf(moved);
+  tasks.splice(from, 1);
+
+  let to = tasks.findIndex(t => t.id === targetId);
+  if (to < 0) to = tasks.length;
+  if (after) to += 1;
+  moved.g = targetGroup;
+  tasks.splice(to, 0, moved);
+  dragId = null;
+  renderPanel();
+});
+
+// 空分组：拖到分组标题上就放进这一组末尾
+$('#body').addEventListener('dragover', e => {
+  if (e.target.closest('[data-group-head]')) e.preventDefault();
+});
+$('#body').addEventListener('drop', e => {
+  const head = e.target.closest('[data-group-head]');
+  if (!head || !dragId) return;
+  e.preventDefault();
+  const moved = tasks.find(t => t.id === dragId);
+  if (!moved) return;
+  tasks.splice(tasks.indexOf(moved), 1);
+  moved.g = head.dataset.groupHead;
+  tasks.push(moved);
+  dragId = null;
+  renderPanel();
+});
+
+document.querySelectorAll('[data-state]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-state]').forEach(b => b.setAttribute('aria-pressed','false'));
+    btn.setAttribute('aria-pressed','true');
+    state = btn.dataset.state;
+    renderPanel();
+  });
+});
+function renderCalendar(){
+  const cells = [];
+  for (let i=0;i<1;i++) cells.push('<span></span>');
+  const week = ['一','二','三','四','五','六','日'];
+  for (let d=1; d<=31; d++){
+    let cls = 'cell';
+    if (d===1) cls += ' sel';
+    if (d===1 || d===30) cls += ' has';
+    cells.push(`<div class="${cls}">${d}</div>`);
+  }
+  $('#calGrid').innerHTML = cells.join('');
+}
+
+function renderWindow(tab){
+  const body = $('#winBody');
+  if (tab === 'projects'){
+    const rows = [['日常','1 条任务 · 0 条完成','0%'],['活动','1 条任务 · 0 条完成','0%'],
+                  ['学习','1 条任务 · 0 条完成','0%'],['收集箱','4 条任务 · 3 条完成','75%']];
+    body.innerHTML = rows.map(([n,m,p])=>`<div class="prow"><div><div class="nm">${n}</div><div class="meta">${m}</div></div>
+          <div class="pct">${p}</div><div class="arrow">›</div></div>`).join('');
+  } else if (tab === 'records'){
+    const days = [['11-25 周三',0,0,'—'],['11-26 周四',0,0,'—'],['11-27 周五',0,0,'—'],
+                  ['11-28 周六',0,0,'—'],['11-29 周日',0,0,'—'],['11-30 周一',2,7,'2/7'],['今天',1,5,'1/5']];
+    body.innerHTML = `<div class="sec"><div class="sum"><div>
+        <div class="hero-num">完成 3 条</div>
+        <div class="trend"><span>总计 12 条</span></div>
+      </div></div></div>`
+      + `<div class="sec" style="padding:4px 10px">`
+      + days.map(([d,done,total,v],i)=>`<div class="rrow ${d==='今天'?'today':''} ${total?'':'empty'}">
+          <span class="d">${d}</span>
+          <span class="track"><i style="width:${total?Math.round(done/total*100):0}%"></i></span>
+          <span class="v">${v}</span></div>${i<days.length-1?'<hr class="dash">':''}`).join('')
+      + `</div>`;
+  } else {
+    body.innerHTML = `<div class="sec"><h3>晚间提醒</h3>
+          <div class="ctl"><span>每天提醒一次</span><span class="switch on"><i></i></span></div>
+          <div class="ctl"><span>提醒时间</span><span class="val">21:00</span></div>
+        </div>`
+      + `<div class="sec"><h3>新的一天从几点开始</h3>
+          <div class="ctl"><span class="val">凌晨 4 点</span></div>
+          <div class="note">默认凌晨 4 点。在那之前记的事，还算前一天。</div></div>`
+      + `<div class="sec"><h3>坚果云同步</h3>
+          <div class="ctl"><span>同步到坚果云</span><span class="switch"><i></i></span></div>
+          <div class="ctl"><span>账号</span><span class="field-line">登录邮箱</span></div>
+          <div class="ctl"><span>目录</span><span class="field-line">每日清单</span></div>
+          <div class="ctl"><span>应用密码</span><span class="field-line">不是登录密码</span></div>
+          <div class="ctl"><span style="color:var(--accent)">保存并同步</span><span>立即同步</span>
+            <span style="margin-left:auto" class="note">同步没开</span></div>
+          <div class="note">应用密码在坚果云网页版「账户信息 → 安全选项」里生成，不是登录密码。密码只进 macOS 钥匙串，不写进任何文件。</div></div>`
+      + `<div class="sec"><h3>数据位置</h3>
+          <div class="note" style="font-family:ui-monospace,monospace">~/Library/Group Containers/group.local.dailytask/</div>
+          <div class="ctl" style="margin-top:8px"><span style="color:var(--accent)">在访达中打开</span></div></div>`;
+  }
+}
+
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+    tab.classList.add('on');
+    renderWindow(tab.dataset.tab);
+  });
+});
+$('#themeBtn').addEventListener('click', ()=>{
+  const dark = document.body.dataset.theme !== 'dark';
+  document.body.dataset.theme = dark ? 'dark' : 'light';
+  $('#themeBtn').textContent = dark ? '切浅色' : '切深色';
+});
+
+// 支持 ?state=yesterday&theme=dark&tab=records 直接看某一屏
+const params = new URLSearchParams(location.search);
+if (params.get('state')) {
+  state = params.get('state');
+  document.querySelectorAll('[data-state]').forEach(b=>b.setAttribute('aria-pressed', b.dataset.state===state ? 'true':'false'));
+}
+if (params.get('collapse')) {
+  params.get('collapse').split(',').forEach(g => { collapsed[g] = true; });
+}
+if (params.get('theme') === 'dark') {
+  document.body.dataset.theme = 'dark';
+  $('#themeBtn').textContent = '切浅色';
+}
+if (params.get('tab')) {
+  const t = params.get('tab');
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on', x.dataset.tab===t));
+  renderWindow(t);
+}
+
+renderPanel();
+renderCalendar();
+if (!params.get('tab')) renderWindow('projects');
+</script>
+</body>
+</html>

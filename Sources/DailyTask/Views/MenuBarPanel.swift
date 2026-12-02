@@ -1,0 +1,263 @@
+import SwiftUI
+import DailyTaskKit
+
+/// 菜单栏弹出的小窗：一天的清单。
+struct MenuBarPanel: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject private var sync = SyncCoordinator.shared
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            contentArea
+            PanelFooter(model: model)
+        }
+        .frame(width: Metrics.panelWidth)
+        .background(Palette.paper)
+        .onAppear {
+            // 自检：确认 dismiss() 能把弹窗关掉，而且还能再打开。
+            if ProcessInfo.processInfo.environment["DAILYTASK_DISMISS_TEST"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    // MARK: - 顶部
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(model.dateLineTitle)
+                    .font(Typo.dateSmall)
+                    .foregroundStyle(Palette.secondary)
+                    .monospacedDigit()
+                Spacer(minLength: 8)
+                entries
+            }
+            DateBarView(model: model) {
+                inlineBar
+            }
+            .padding(.top, 4)
+            if model.isCalendarOpen {
+                CalendarPanel(
+                    today: model.today,
+                    selected: model.viewDate,
+                    hasRecord: { day in
+                        if day == model.today { return true }
+                        return model.store.snapshot(for: day) != nil
+                    },
+                    onPick: { model.goTo($0) },
+                    onToday: { model.backToToday() }
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, Metrics.headerInset)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+    }
+
+    // MARK: - 列表
+
+    private var contentArea: some View {
+        content.overlay(alignment: .bottom) { toastOverlay }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if model.isPastDay {
+            pastDayContent
+        } else {
+            liveDayContent
+        }
+    }
+
+    @ViewBuilder
+    private var liveDayContent: some View {
+        if model.dayTasks.isEmpty {
+            AutoSizedScroll {
+                EmptyStateView(kind: model.isFutureDay ? .futureEmpty : .todayEmpty)
+            }
+        } else if model.visibleDayTasks.isEmpty {
+            AutoSizedScroll {
+                EmptyStateView(kind: .allDone(doneCount: model.dayProgress.done)) {
+                    model.toggleHideCompleted()
+                }
+            }
+        } else {
+            AutoSizedScroll {
+                VStack(spacing: 0) {
+                    groupSection(for: .important, tasks: model.importantDayTasks)
+                    groupSection(for: .other, tasks: model.otherDayTasks)
+                }
+                .padding(.horizontal, Metrics.listInset)
+                .padding(.bottom, 6)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pastDayContent: some View {
+        if let snapshot = model.snapshot {
+            PastDaySection(model: model, snapshot: snapshot)
+        } else {
+            AutoSizedScroll {
+                EmptyStateView(kind: .noRecord(startText: startText))
+            }
+        }
+    }
+
+    private var startText: String? {
+        guard let first = model.startDay else { return nil }
+        return "App 是从 \(first.displayTitle) 开始用的。"
+    }
+
+    /// 放在「今天」那一行的右边：共几条、已完成几条，后面跟着隐藏/显示已完成。
+    @ViewBuilder
+    private var inlineBar: some View {
+        if !model.isPastDay {
+            HStack(spacing: 10) {
+                Text(model.listBarText)
+                    .font(Typo.listBar)
+                    .foregroundStyle(Palette.tertiary)
+                if model.dayProgress.done > 0 {
+                    Button {
+                        model.toggleHideCompleted()
+                    } label: {
+                        Text(model.hideButtonTitle)
+                            .font(Typo.listBar)
+                            .foregroundStyle(model.hideCompleted ? Palette.accent : Palette.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private func groupSection(for group: TaskGroup, tasks: [TaskItem]) -> some View {
+        let collapsed = model.isCollapsed(group)
+        GroupHeaderView(
+            group: group,
+            count: tasks.count,
+            isCollapsed: collapsed,
+            onToggle: { model.toggleCollapse(group) }
+        )
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first else { return false }
+            model.move(id, to: group, at: tasks.count)
+            return true
+        }
+
+        if !collapsed {
+            if tasks.isEmpty {
+                if group == .important, !model.hideCompleted {
+                    Text("这一天还没有重要的事。拖一条进来，或者按 ⌘ + 回车 加一条。")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Palette.tertiary)
+                        .padding(.vertical, 8)
+                }
+            } else {
+                ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
+                    TaskRowView(
+                        task: task,
+                        projectName: model.projectName(for: task),
+                        onToggle: { model.toggle(task) },
+                        onChangeGroup: { model.changeGroup(task) },
+                        onDelete: { model.delete(task) },
+                        onOpenProject: task.projectId.map { projectId in
+                            { self.openProject(projectId) }
+                        },
+                        onEdit: { self.edit(task) }
+                    )
+                    .draggable(task.id) {
+                        Text(task.title)
+                            .font(.system(size: 12))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                    }
+                    .dropDestination(for: String.self) { items, location in
+                        guard let id = items.first else { return false }
+                        let after = location.y > 16
+                        model.move(id, to: group, at: after ? index + 1 : index)
+                        return true
+                    }
+                    if index < tasks.count - 1 {
+                        DashedDivider()
+                    }
+                }
+            }
+        }
+    }
+
+    /// 右上角那组：项目 / 记录 / 设置，都用图标。
+    private var entries: some View {
+        HStack(spacing: 12) {
+            if sync.status != .off {
+                // 同步出问题时红点就是出口：点了直接去设置页改密码、重试。
+                Button {
+                    openMain(.settings)
+                } label: {
+                    Circle()
+                        .fill(sync.status.isFailure ? Palette.accent : Palette.secondary)
+                        .frame(width: 5, height: 5)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(sync.status.text)。点去设置。")
+                .accessibilityLabel("同步状态：\(sync.status.text)")
+            }
+            entryIcon(.folderSimple, help: "项目") { openMain(.projects) }
+            entryIcon(.chartBar, help: "记录") { openMain(.records) }
+            entryIcon(.gear, help: "设置") { openMain(.settings) }
+        }
+    }
+
+    /// 先把这个小窗关掉，再开主窗口。
+    ///
+    /// 不关的话，点完图标小窗会留在原地，得再点一下才消失（用户反馈）。
+    private func openMain(_ tab: MainTab) {
+        let action = { WindowManager.shared.showMain(tab: tab) }
+        dismiss()
+        // 等这一帧把弹窗收起来，再让主窗口拿焦点。
+        DispatchQueue.main.async(execute: action)
+    }
+
+    /// 点任务行上的项目 tag：打开主窗口项目页，直接进那个项目。
+    private func openProject(_ projectId: String) {
+        WindowManager.shared.mainState.pendingProjectId = projectId
+        openMain(.projects)
+    }
+
+    /// 右键「编辑…」：先收小窗，再开编辑弹窗。
+    private func edit(_ task: TaskItem) {
+        let action = { WindowManager.shared.showEdit(task: task) }
+        dismiss()
+        DispatchQueue.main.async(execute: action)
+    }
+
+    private func entryIcon(_ icon: PhIcon, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Icon(icon: icon, size: 14, color: Palette.secondary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    // MARK: - 轻提示
+
+    @ViewBuilder
+    private var toastOverlay: some View {
+        PanelToast(model: model)
+    }
+}

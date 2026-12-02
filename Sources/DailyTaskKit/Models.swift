@@ -1,0 +1,301 @@
+import Foundation
+
+// MARK: - 枚举
+
+/// 只有两档：重要、其他。
+public enum TaskGroup: String, Codable, CaseIterable, Sendable {
+    case important
+    case other
+
+    public var displayName: String {
+        switch self {
+        case .important: return "重要"
+        case .other: return "其他"
+        }
+    }
+
+    public var toggled: TaskGroup {
+        self == .important ? .other : .important
+    }
+}
+
+public enum TaskStatus: String, Codable, Sendable {
+    case open
+    case done
+    /// 软删除：数据里留着，界面上不显示。
+    case deleted
+}
+
+public enum TaskSource: String, Codable, Sendable {
+    case me
+    case agent
+}
+
+// MARK: - 任务
+
+public struct Task: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var group: TaskGroup
+    /// 空表示归「收集箱」。
+    public var projectId: String?
+    /// 任务当前所在的那一天；顺延时改这个字段。
+    public var date: DayKey
+    /// 第一次出现的那一天，顺延不改。
+    public var originDate: DayKey
+    /// 已经顺延过几次。
+    public var carried: Int
+    /// 手工顺序：越小越靠前。拖动排序改这个字段。
+    public var sort: Int
+    public var status: TaskStatus
+    public var createdAt: Date
+    public var doneAt: Date?
+    public var source: TaskSource
+
+    public init(
+        id: String,
+        title: String,
+        group: TaskGroup,
+        projectId: String? = nil,
+        date: DayKey,
+        originDate: DayKey? = nil,
+        carried: Int = 0,
+        sort: Int = 0,
+        status: TaskStatus = .open,
+        createdAt: Date = Date(),
+        doneAt: Date? = nil,
+        source: TaskSource = .me
+    ) {
+        self.id = id
+        self.title = title
+        self.group = group
+        self.projectId = projectId
+        self.date = date
+        self.originDate = originDate ?? date
+        self.carried = carried
+        self.sort = sort
+        self.status = status
+        self.createdAt = createdAt
+        self.doneAt = doneAt
+        self.source = source
+    }
+
+    public var isDone: Bool { status == .done }
+
+    /// 界面上显示的「顺延 2 天」；没顺延过返回 nil。
+    public var carriedLabel: String? {
+        carried > 0 ? "顺延 \(carried) 天" : nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, group, projectId, date, originDate, carried, sort, status, createdAt, doneAt, source
+    }
+
+    /// 手写编解码：字段名与 ARCHITECTURE.md 一致，空值也写成 null，agent 读起来一眼看到字段。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        group = try container.decode(TaskGroup.self, forKey: .group)
+        projectId = try container.decodeIfPresent(String.self, forKey: .projectId)
+        date = try container.decode(DayKey.self, forKey: .date)
+        originDate = try container.decodeIfPresent(DayKey.self, forKey: .originDate) ?? date
+        carried = try container.decodeIfPresent(Int.self, forKey: .carried) ?? 0
+        sort = try container.decodeIfPresent(Int.self, forKey: .sort) ?? 0
+        status = try container.decodeIfPresent(TaskStatus.self, forKey: .status) ?? .open
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        doneAt = try container.decodeIfPresent(Date.self, forKey: .doneAt)
+        source = try container.decodeIfPresent(TaskSource.self, forKey: .source) ?? .me
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(group, forKey: .group)
+        try container.encode(projectId, forKey: .projectId)
+        try container.encode(date, forKey: .date)
+        try container.encode(originDate, forKey: .originDate)
+        try container.encode(carried, forKey: .carried)
+        try container.encode(sort, forKey: .sort)
+        try container.encode(status, forKey: .status)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(doneAt, forKey: .doneAt)
+        try container.encode(source, forKey: .source)
+    }
+}
+
+// MARK: - 项目
+
+public struct Project: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var createdAt: Date
+
+    public init(id: String, name: String, createdAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+    }
+}
+
+// MARK: - 全量状态（state.json）
+
+public struct AppState: Codable, Equatable, Sendable {
+    public var version: Int
+    public var updatedAt: Date
+    /// 上一次顺延算到哪一天（幂等闸）。
+    public var lastRollover: DayKey
+    public var device: String
+    public var projects: [Project]
+    public var tasks: [Task]
+
+    public init(
+        version: Int = 1,
+        updatedAt: Date = Date(),
+        lastRollover: DayKey,
+        device: String = AppState.defaultDeviceName,
+        projects: [Project] = [],
+        tasks: [Task] = []
+    ) {
+        self.version = version
+        self.updatedAt = updatedAt
+        self.lastRollover = lastRollover
+        self.device = device
+        self.projects = projects
+        self.tasks = tasks
+    }
+
+    public static var defaultDeviceName: String {
+        let name = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+        let cleaned = name.replacingOccurrences(of: ".local", with: "")
+        return cleaned.isEmpty ? "mac" : cleaned
+    }
+}
+
+// MARK: - 设置（settings.json，不含密码）
+
+public struct WebDAVSettings: Codable, Equatable, Sendable {
+    /// 固定为坚果云地址，留着字段方便以后换。
+    public var server: String
+    public var account: String
+    /// 坚果云上的目录，默认 `每日清单`。
+    public var directory: String
+    public var enabled: Bool
+    /// 是否已经往钥匙串里存过应用密码。
+    public var hasPassword: Bool
+
+    public init(
+        server: String = "https://dav.jianguoyun.com/dav/",
+        account: String = "",
+        directory: String = "每日清单",
+        enabled: Bool = false,
+        hasPassword: Bool = false
+    ) {
+        self.server = server
+        self.account = account
+        self.directory = directory
+        self.enabled = enabled
+        self.hasPassword = hasPassword
+    }
+}
+
+public struct AppSettings: Codable, Equatable, Sendable {
+    /// 一天从几点开始算，默认 4 点。
+    public var dayBoundaryHour: Int
+    public var reminderHour: Int
+    public var reminderMinute: Int
+    public var reminderEnabled: Bool
+    /// 「隐藏已完成」只是显示开关，关掉 App 再开还记得。
+    public var hideCompleted: Bool
+    public var webdav: WebDAVSettings?
+
+    public init(
+        dayBoundaryHour: Int = 4,
+        reminderHour: Int = 21,
+        reminderMinute: Int = 0,
+        reminderEnabled: Bool = true,
+        hideCompleted: Bool = false,
+        webdav: WebDAVSettings? = nil
+    ) {
+        self.dayBoundaryHour = dayBoundaryHour
+        self.reminderHour = reminderHour
+        self.reminderMinute = reminderMinute
+        self.reminderEnabled = reminderEnabled
+        self.hideCompleted = hideCompleted
+        self.webdav = webdav
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case dayBoundaryHour, reminderHour, reminderMinute, reminderEnabled, hideCompleted, webdav
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        dayBoundaryHour = try container.decodeIfPresent(Int.self, forKey: .dayBoundaryHour) ?? 4
+        reminderHour = try container.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 21
+        reminderMinute = try container.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
+        reminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? true
+        hideCompleted = try container.decodeIfPresent(Bool.self, forKey: .hideCompleted) ?? false
+        webdav = try container.decodeIfPresent(WebDAVSettings.self, forKey: .webdav)
+    }
+
+    public var reminderTimeText: String {
+        String(format: "%02d:%02d", reminderHour, reminderMinute)
+    }
+}
+
+// MARK: - 每日快照（days/YYYY-MM-DD.json，只读）
+
+public struct DaySnapshot: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
+        public enum Result: String, Codable, Sendable {
+            case done
+            case carried
+            case deleted
+        }
+
+        public var taskId: String
+        public var title: String
+        public var group: TaskGroup
+        public var projectId: String?
+        public var result: Result
+        /// 顺延去了哪天（只对 carried 有意义）。
+        public var carriedTo: DayKey?
+        /// 到那天为止累计顺延几天。
+        public var carriedDays: Int?
+
+        public init(
+            taskId: String,
+            title: String,
+            group: TaskGroup,
+            projectId: String? = nil,
+            result: Result,
+            carriedTo: DayKey? = nil,
+            carriedDays: Int? = nil
+        ) {
+            self.taskId = taskId
+            self.title = title
+            self.group = group
+            self.projectId = projectId
+            self.result = result
+            self.carriedTo = carriedTo
+            self.carriedDays = carriedDays
+        }
+    }
+
+    public var date: DayKey
+    public var planned: Int
+    public var done: Int
+    public var items: [Item]
+    /// 补出来的快照不是事实，标出来。
+    public var estimated: Bool?
+
+    public init(date: DayKey, planned: Int, done: Int, items: [Item], estimated: Bool? = nil) {
+        self.date = date
+        self.planned = planned
+        self.done = done
+        self.items = items
+        self.estimated = estimated
+    }
+}

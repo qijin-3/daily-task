@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>每日清单 · 原型</title>
+<style>
+  :root{
+    --ink:#22201d; --ink-2:#6d675f;
+    --muted:#938d84;
+    --line:rgba(0,0,0,.075); --line-strong:rgba(0,0,0,.13);
+    --paper:rgba(252,251,249,.92);
+    --accent:#b8532f; --accent-soft:#f6e6df;
+    --green:#2f7d5b;
+    --shadow-lg:0 24px 60px rgba(20,18,15,.20), 0 2px 8px rgba(20,18,15,.10);
+    --shadow-md:0 10px 30px rgba(20,18,15,.13), 0 1px 3px rgba(20,18,15,.08);
+    --radius:15px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden;
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--ink); -webkit-font-smoothing:antialiased;
+    background:#cdd4d8;
+  }
+
+  /* ---------- 桌面 ---------- */
+  .desktop{
+    position:fixed; inset:0;
+    background:
+      radial-gradient(120% 90% at 15% 0%, #eaf0f3 0%, rgba(234,240,243,0) 55%),
+      radial-gradient(90% 80% at 90% 100%, #f2e7dc 0%, rgba(242,231,220,0) 60%),
+      linear-gradient(155deg,#d6dee3 0%,#c3ccd4 45%,#d8d2c9 100%);
+  }
+  .desktop::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background-image:radial-gradient(rgba(255,255,255,.5) .5px, transparent .5px);
+    background-size:3px 3px; opacity:.5;
+  }
+
+  /* ---------- 菜单栏 ---------- */
+  .menubar{
+    position:relative; z-index:40; height:26px; display:flex; align-items:center; justify-content:space-between;
+    padding:0 12px; font-size:12.5px; color:#2c2a27;
+    background:rgba(255,255,255,.42); backdrop-filter:blur(18px) saturate(1.6);
+    -webkit-backdrop-filter:blur(18px) saturate(1.6);
+    border-bottom:1px solid rgba(255,255,255,.25);
+  }
+  .mb-left,.mb-right{display:flex; align-items:center; gap:14px}
+  .apple{width:12px;height:12px;border-radius:50%;background:linear-gradient(145deg,#4a4a4a,#1d1d1d);display:inline-block;opacity:.8}
+  .mb-left strong{font-weight:600; letter-spacing:.01em}
+  .mb-left .dim{color:#5f5b56}
+  .mb-app{
+    display:flex; align-items:center; gap:6px; border:0; background:transparent; cursor:pointer;
+    font:inherit; color:inherit; padding:2px 8px; border-radius:6px;
+  }
+  .mb-app:hover{background:rgba(0,0,0,.07)}
+  .mb-app .glyph{
+    width:15px;height:15px;border-radius:4px;background:var(--accent);color:#fff;
+    display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1
+  }
+  .mb-status{display:flex; align-items:center; gap:6px; color:#5f5b56; font-size:12px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .dot.off{background:#c8763f}
+  .clock{font-variant-numeric:tabular-nums; color:#3a3733}
+
+  /* ---------- 桌面小组件 ---------- */
+  .widget{
+    position:absolute; background:rgba(255,255,255,.72); border-radius:22px;
+    backdrop-filter:blur(22px) saturate(1.7); -webkit-backdrop-filter:blur(22px) saturate(1.7);
+    box-shadow:var(--shadow-md); border:1px solid rgba(255,255,255,.55);
+    user-select:none;
+  }
+  .w-md{ left:56px; top:66px; width:330px; padding:16px 16px 12px; }
+  .w-sm{ left:56px; top:262px; width:158px; height:158px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; }
+  .w-head{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:10px}
+  .w-date{font-size:12px; color:#77716a; letter-spacing:.02em}
+  .w-count{font-size:12px; color:#77716a; font-variant-numeric:tabular-nums}
+  .w-count b{color:var(--ink); font-size:14px}
+  .w-list{margin:0; padding:0; list-style:none}
+  .w-item{display:flex; align-items:flex-start; gap:8px; padding:5px 0; font-size:13px; line-height:1.35}
+  .w-item .box{
+    flex:0 0 auto; width:15px;height:15px;border-radius:5px;border:1.5px solid #c3bcb3; margin-top:1px;
+    background:#fff; cursor:pointer; display:grid; place-items:center; transition:.15s;
+  }
+  .w-item .box:hover{border-color:var(--accent)}
+  .w-item .box svg{opacity:0; transform:scale(.7); transition:.15s}
+  .w-item.done .box{background:var(--green); border-color:var(--green)}
+  .w-item.done .box svg{opacity:1; transform:scale(1)}
+  .w-item.done .t{color:#9d968d; text-decoration:line-through}
+  .w-more{font-size:12px; color:#8f887f; padding-top:6px}
+  .w-sm .big{font-size:34px; font-weight:600; letter-spacing:-.02em; line-height:1; font-variant-numeric:tabular-nums}
+  .w-sm .big span{font-size:15px; color:#8f887f; font-weight:500}
+  .w-sm .lab{font-size:12px; color:#77716a; margin-top:4px}
+  .w-sm .next{font-size:12px; color:#6d675f; line-height:1.4; border-top:1px solid rgba(0,0,0,.07); padding-top:8px}
+  .w-sm .next b{display:block; color:var(--accent); font-size:11px; letter-spacing:.04em; margin-bottom:2px}
+  .w-empty{padding:16px 2px 10px; font-size:13px; color:#8f887f; line-height:1.6}
+  .w-empty span{font-size:12px; color:#a8a19a}
+  .desk-hint{position:absolute; left:60px; top:432px; font-size:12px; color:rgba(60,56,52,.42); letter-spacing:.02em}
+
+  /* ---------- 弹出窗口 ---------- */
+  .popover{
+    position:absolute; top:34px; right:14px; width:392px; max-height:calc(100vh - 60px);
+    display:flex; flex-direction:column;
+    background:var(--paper); border-radius:var(--radius); box-shadow:var(--shadow-lg);
+    border:1px solid rgba(255,255,255,.6);
+    backdrop-filter:blur(26px) saturate(1.8); -webkit-backdrop-filter:blur(26px) saturate(1.8);
+    z-index:50; overflow:hidden;
+    transform-origin:calc(100% - 26px) top;
+    opacity:0; transform:scale(.97) translateY(-6px); pointer-events:none;
+    transition:opacity .16s ease, transform .18s cubic-bezier(.2,.9,.3,1);
+  }
+  .popover.open{opacity:1; transform:none; pointer-events:auto}
+
+  .po-head{padding:14px 16px 10px; border-bottom:1px solid var(--line)}
+  .po-title{display:flex; align-items:baseline; justify-content:space-between; gap:10px}
+  .po-title{position:relative}
+  .date-nav{display:flex; align-items:center; gap:2px; margin-left:-6px}
+  .nav-btn{
+    width:22px; height:24px; border:0; background:transparent; color:#a29b92; cursor:pointer;
+    font-size:15px; line-height:1; border-radius:6px; display:grid; place-items:center; padding:0;
+  }
+  .nav-btn:hover{background:rgba(0,0,0,.06); color:var(--ink)}
+  .date-btn{
+    display:flex; align-items:baseline; gap:6px; border:0; background:transparent; cursor:pointer;
+    font:inherit; color:inherit; padding:1px 5px; border-radius:7px;
+  }
+  .date-btn:hover{background:rgba(0,0,0,.05)}
+  .date-btn #poDate{font-size:17px; font-weight:600; letter-spacing:-.01em}
+  .rel{font-size:11.5px; color:#a29b92; font-weight:500}
+  .rel.on{color:var(--accent)}
+
+  .cal{
+    position:absolute; left:8px; right:8px; top:52px; z-index:20;
+    background:#fff; border:1px solid var(--line-strong); border-radius:13px;
+    box-shadow:var(--shadow-md); padding:10px 12px 10px;
+    opacity:0; transform:translateY(-6px); pointer-events:none; transition:.16s;
+  }
+  .cal.open{opacity:1; transform:none; pointer-events:auto}
+  .cal-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:6px}
+  .cal-head span{font-size:12.5px; color:#6d675f; font-variant-numeric:tabular-nums}
+  .cal-head button{border:0; background:transparent; color:#a29b92; cursor:pointer; font-size:14px; padding:2px 6px; border-radius:6px}
+  .cal-head button:hover{background:rgba(0,0,0,.06); color:var(--ink)}
+  .cal-week{display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-bottom:3px}
+  .cal-week span{text-align:center; font-size:10.5px; color:#b3aca3}
+  .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:2px}
+  .cal-cell{
+    position:relative; aspect-ratio:1; border:0; background:transparent; border-radius:8px;
+    font:inherit; font-size:12px; color:#4a443d; cursor:pointer; display:grid; place-items:center;
+    font-variant-numeric:tabular-nums; padding:0;
+  }
+  .cal-cell:hover{background:rgba(0,0,0,.06)}
+  .cal-cell.blank{pointer-events:none}
+  .cal-cell.today{box-shadow:inset 0 0 0 1px var(--accent); color:var(--accent); font-weight:600}
+  .cal-cell.sel{background:var(--ink); color:#fff}
+  .cal-cell.sel.today{box-shadow:none}
+  .cal-cell.has-rec::after{
+    content:""; position:absolute; bottom:4px; width:3px; height:3px; border-radius:50%; background:#b3aca3;
+  }
+  .cal-cell.sel.has-rec::after{background:rgba(255,255,255,.85)}
+  .cal-foot{display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding-top:8px; border-top:1px solid var(--line)}
+  .cal-foot button{border:0; background:transparent; color:var(--accent); font:inherit; font-size:11.5px; cursor:pointer; padding:2px 4px}
+  .cal-foot span{font-size:10.5px; color:#b3aca3}
+
+  .ro-note{padding:12px 16px; font-size:12.5px; color:#8f887f; border-top:1px solid var(--line); background:rgba(255,255,255,.55); line-height:1.6}
+  .link{border:0; background:none; color:var(--accent); font:inherit; font-size:12.5px; cursor:pointer; padding:0 2px}
+  .box.ghost{border-color:#ded8d0; background:#f7f4f0}
+  .po-title .sub{font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .bar{height:4px; border-radius:99px; background:#e8e3dc; margin:10px 0 12px; overflow:hidden}
+  .bar i{display:block; height:100%; background:linear-gradient(90deg,var(--green),#4a9a76); border-radius:99px; transition:width .35s ease}
+  .tabs{display:flex; gap:2px; background:#eee9e2; padding:2px; border-radius:9px}
+  .tabs button{
+    flex:1; border:0; background:transparent; font:inherit; font-size:12.5px; color:#6d675f;
+    padding:5px 0; border-radius:7px; cursor:pointer; transition:.15s;
+  }
+  .tabs button[aria-selected="true"]{background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.10); font-weight:600}
+  .tabs button:hover:not([aria-selected="true"]){color:var(--ink)}
+
+  .po-body{flex:1; overflow-y:auto; padding:6px 8px 8px}
+  .po-body::-webkit-scrollbar{width:8px}
+  .po-body::-webkit-scrollbar-thumb{background:rgba(0,0,0,.14); border-radius:99px; border:2px solid transparent; background-clip:content-box}
+
+  .list-bar{
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:10px 10px 2px; font-size:11.5px; color:#a29b92;
+  }
+  .chip{
+    border:1px solid var(--line-strong); background:#fff; color:#6d675f; font:inherit; font-size:11.5px;
+    padding:3px 10px; border-radius:99px; cursor:pointer; transition:.15s;
+  }
+  .chip:hover{border-color:#cfc7bd; color:var(--ink)}
+  .chip.on{background:var(--ink); border-color:var(--ink); color:#fff}
+  .group-h{display:flex; align-items:center; gap:7px; padding:12px 10px 6px; font-size:11.5px; letter-spacing:.08em; color:#8f887f; font-weight:600}
+  .group-h .n{font-variant-numeric:tabular-nums; color:#b3aca3; letter-spacing:0}
+  .group-h .flag{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+  .group-h.other .flag{background:#c3bcb3}
+
+  .row{
+    display:flex; align-items:flex-start; gap:9px; padding:8px 10px; border-radius:9px;
+    cursor:default; transition:background .12s;
+  }
+  .row:hover{background:rgba(0,0,0,.033)}
+  .row .box{
+    flex:0 0 auto; width:17px; height:17px; border-radius:5px; border:1.5px solid #cbc4bb; background:#fff;
+    margin-top:1px; cursor:pointer; display:grid; place-items:center; transition:.15s;
+  }
+  .row .box:hover{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+  .row .box svg{opacity:0; transform:scale(.6); transition:.15s}
+  .row.done .box{background:var(--green); border-color:var(--green)}
+  .row.done .box svg{opacity:1; transform:scale(1)}
+  .row .main{flex:1; min-width:0}
+  .row .t{font-size:14px; line-height:1.45; word-break:break-word}
+  .row.done .t{color:#a49d94; text-decoration:line-through}
+  .row .meta{display:flex; flex-wrap:wrap; gap:5px; margin-top:3px}
+  .tag{font-size:11px; padding:1px 7px; border-radius:999px; background:#efeae3; color:#776f66; line-height:1.6}
+  .tag.warn{background:#fbe9e2; color:#a04d2b}
+  .tag.agent{background:#e8eef5; color:#456a8f}
+  .row .move{opacity:0; border:0; background:transparent; color:#a09a92; cursor:pointer; font-size:11px; padding:2px 6px; border-radius:6px}
+  .row:hover .move{opacity:1}
+  .row .move:hover{background:rgba(0,0,0,.06); color:var(--ink)}
+
+  .empty{padding:34px 16px; text-align:center; color:#a29b92; font-size:13px; line-height:1.7}
+  .empty b{display:block; color:#6d675f; font-size:14.5px; margin-bottom:4px}
+
+  .po-foot{border-top:1px solid var(--line); padding:10px 12px 12px; background:rgba(255,255,255,.5)}
+  .input-row{display:flex; align-items:center; gap:8px}
+  .input-row input{
+    flex:1; border:1px solid var(--line-strong); background:#fff; border-radius:9px;
+    padding:8px 10px; font:inherit; font-size:13.5px; outline:none; transition:.15s;
+  }
+  .input-row input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+  .seg{display:flex; background:#eee9e2; border-radius:8px; padding:2px; gap:2px}
+  .seg button{border:0; background:transparent; font:inherit; font-size:12px; padding:5px 9px; border-radius:6px; color:#6d675f; cursor:pointer}
+  .seg button[aria-pressed="true"]{background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.1)}
+  .hint{font-size:11.5px; color:#a8a19a; margin:7px 2px 0; display:flex; justify-content:space-between}
+  .kbd{font-family:inherit; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:10.5px; color:#8f887f}
+
+  /* 项目 */
+  .proj{display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; cursor:pointer}
+  .proj:hover{background:rgba(0,0,0,.035)}
+  .ring{width:30px;height:30px;border-radius:50%; display:grid;place-items:center; font-size:10px; color:#6d675f; font-variant-numeric:tabular-nums}
+  .proj .nm{flex:1; font-size:14px}
+  .proj .nm small{display:block; color:#a29b92; font-size:11.5px}
+  .proj .arrow{color:#b8b1a8; font-size:16px}
+  .pd-head{display:flex; align-items:baseline; justify-content:space-between; padding:2px 10px 6px}
+  .pd-head h2{margin:0; font-size:16px; font-weight:600; letter-spacing:-.01em}
+  .pd-head span{font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .back{border:0;background:transparent; color:#8f887f; font:inherit; font-size:12.5px; cursor:pointer; padding:8px 10px 2px}
+  .back:hover{color:var(--ink)}
+
+  /* 记录 */
+  .hist{padding:6px 10px}
+  .hrow{display:grid; grid-template-columns:46px 1fr 42px; align-items:center; gap:10px; padding:7px 0; font-size:12.5px}
+  .hrow .cr{font-size:11px; color:#a8a19a; text-align:right; font-variant-numeric:tabular-nums}
+  .hrow .d{color:#8f887f; font-variant-numeric:tabular-nums}
+  .hrow .hb{height:7px; background:#eae4dd; border-radius:99px; overflow:hidden}
+  .hrow .hb i{display:block;height:100%; background:var(--green); border-radius:99px}
+  .hrow.today .d{color:var(--ink); font-weight:600}
+  .hrow{cursor:pointer; border-radius:7px; padding-left:6px; padding-right:6px; margin:0 -6px}
+  .hrow:hover{background:rgba(0,0,0,.04)}
+  .hrow.sel{background:rgba(0,0,0,.05)}
+  .hrow .nodata{display:block; height:2px; width:14px; background:#ddd6ce; border-radius:99px; margin:2px 0 0 0}
+  .hsum-tip{font-size:11px; color:#b3aca3; margin-left:6px}
+  .hrow .v{text-align:right; color:#8f887f; font-variant-numeric:tabular-nums}
+  .hsum{padding:12px 10px 4px; font-size:12.5px; color:#8f887f}
+  .hsum b{color:var(--ink); font-size:15px; font-variant-numeric:tabular-nums}
+
+  /* 通知 */
+  .notif{
+    position:absolute; top:34px; right:14px; width:352px; z-index:60;
+    background:rgba(250,249,247,.94); border-radius:16px; box-shadow:var(--shadow-lg);
+    border:1px solid rgba(255,255,255,.6); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+    padding:13px 14px; display:flex; gap:11px; cursor:pointer;
+    opacity:0; transform:translateY(-10px) scale(.98); pointer-events:none; transition:.25s cubic-bezier(.2,.9,.3,1);
+  }
+  .notif.show{opacity:1; transform:none; pointer-events:auto}
+  .notif .ic{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center;flex:0 0 auto;color:#fff;font-weight:700;font-size:13px}
+  .notif .tx{flex:1; min-width:0}
+  .notif .tx b{display:block; font-size:13px; margin-bottom:1px}
+  .notif .tx span{font-size:12.5px; color:#7a736b; line-height:1.45}
+  .notif .tm{font-size:11px; color:#aaa39a; margin-top:4px}
+
+  /* 提示条 */
+  .toast{
+    position:absolute; bottom:54px; left:50%; transform:translate(-50%,10px); z-index:70;
+    background:rgba(34,32,29,.93); color:#fdfbf8; font-size:12.5px; padding:9px 16px; border-radius:99px;
+    opacity:0; pointer-events:none; transition:.22s; white-space:nowrap;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+
+  /* 原型控制条 */
+  .proto-bar{
+    position:absolute; bottom:0; left:0; right:0; height:44px; z-index:80;
+    display:flex; align-items:center; gap:8px; padding:0 14px;
+    background:rgba(28,26,23,.55); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+    color:#e9e4dd; font-size:12px;
+  }
+  .proto-bar .lab{opacity:.65; margin-right:2px}
+  .proto-bar button{
+    border:1px solid rgba(255,255,255,.22); background:rgba(255,255,255,.1); color:#f3efe9;
+    font:inherit; font-size:12px; padding:5px 11px; border-radius:99px; cursor:pointer; transition:.15s;
+  }
+  .proto-bar button:hover{background:rgba(255,255,255,.2)}
+  .proto-bar .spacer{flex:1}
+  .proto-bar .note{opacity:.6; font-size:11.5px}
+
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+  .proto-bar{overflow-x:auto; overflow-y:hidden}
+  .proto-bar button, .proto-bar .lab, .proto-bar .note{white-space:nowrap; flex:0 0 auto}
+  @media (max-width:980px){
+    .w-md{width:252px; left:18px; top:46px; padding:12px 13px 10px}
+    .w-md .w-item{font-size:12.5px; padding:4px 0}
+    .w-sm{left:18px; top:252px; width:132px; height:132px; padding:12px}
+    .w-sm .big{font-size:28px}
+    .popover{width:344px; right:10px}
+    .desk-hint{left:20px; top:398px; font-size:11.5px}
+    .proto-bar .note{display:none}
+  }
+  @media (max-width:760px){
+    .menubar{white-space:nowrap; overflow:hidden}
+    .mb-left{gap:8px}
+    .mb-left .dim{display:none}
+    .mb-right{gap:8px}
+    .clock{font-size:11.5px}
+    .popover{width:calc(100vw - 20px); right:10px}
+    .w-md{display:none}
+    .w-sm{left:14px; top:44px; width:120px; height:120px}
+    .desk-hint{display:none}
+    .proto-bar{gap:6px; padding:0 8px}
+    .proto-bar button{font-size:11.5px; padding:4px 9px}
+    .proto-bar::-webkit-scrollbar{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="desktop">
+
+  <!-- 菜单栏 -->
+  <div class="menubar">
+    <div class="mb-left">
+      <span class="apple"></span>
+      <strong>每日清单</strong>
+      <span class="dim">编辑</span><span class="dim">视图</span><span class="dim">帮助</span>
+    </div>
+    <div class="mb-right">
+      <div class="mb-status" id="syncStatus"><span class="dot"></span><span>已同步</span></div>
+      <button class="mb-app" id="menuBtn" aria-label="打开每日清单" aria-expanded="false">
+        <span class="glyph">✓</span>
+        <span id="menuCount">3/7</span>
+      </button>
+      <span class="clock" id="clock">周二 14:47</span>
+    </div>
+  </div>
+
+  <!-- 桌面小组件 -->
+  <div class="widget w-md" id="widgetMd"></div>
+  <div class="widget w-sm" id="widgetSm"></div>
+
+  <div class="desk-hint">桌面小组件 · 不打开 App 也能看到今天</div>
+
+  <!-- 通知 -->
+  <div class="notif" id="notif" role="button" tabindex="0">
+    <div class="ic">✓</div>
+    <div class="tx">
+      <b id="notifTitle">今天还有 3 件事没做完</b>
+      <span id="notifText">有 2 件事从昨天顺延过来了。花两分钟排一下今天的计划。</span>
+      <div class="tm">21:00 · 每日清单</div>
+    </div>
+  </div>
+
+  <!-- 弹出窗口 -->
+  <div class="popover" id="popover" role="dialog" aria-label="每日清单">
+    <div class="po-head">
+      <div class="po-title">
+        <div class="date-nav">
+          <button class="nav-btn" data-nav="-1" aria-label="前一天">‹</button>
+          <button class="date-btn" id="dateBtn" aria-haspopup="dialog">
+            <span id="poDate">12月1日 周二</span>
+            <span class="rel" id="poRel">今天</span>
+          </button>
+          <button class="nav-btn" data-nav="1" aria-label="后一天">›</button>
+        </div>
+        <span class="sub" id="poCount">3 / 7 完成</span>
+      </div>
+      <div class="cal" id="cal"></div>
+      <div class="bar"><i id="poBar" style="width:0%"></i></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="today">清单</button>
+        <button role="tab" aria-selected="false" data-tab="projects">项目</button>
+        <button role="tab" aria-selected="false" data-tab="history">记录</button>
+      </div>
+    </div>
+    <div class="po-body" id="poBody"></div>
+    <div class="po-foot" id="poFoot">
+      <div class="input-row">
+        <div class="seg" role="group" aria-label="分组">
+          <button data-group="other" aria-pressed="true">其他</button>
+          <button data-group="important" aria-pressed="false">重要</button>
+        </div>
+        <input id="addInput" type="text" placeholder="要做的事…" aria-label="新增任务" />
+      </div>
+      <div class="hint"><span>回车加入这一天的清单</span><span><span class="kbd">⌘</span> <span class="kbd">↵</span> 直接加为重要</span></div>
+    </div>
+    <div class="ro-note" id="roNote" style="display:none"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- 原型控制 -->
+  <div class="proto-bar">
+    <span class="lab">原型演示</span>
+    <button id="btnReset">重新开始</button>
+    <button id="btnNotif">模拟晚间提醒</button>
+    <button id="btnAgent">模拟 agent 加任务</button>
+    <button id="btnOffline">模拟断网</button>
+    <button id="btnClear">清空今天的清单</button>
+    <span class="spacer"></span>
+    <span class="note">数据是假的 · 同步和提醒都是模拟</span>
+  </div>
+</div>
+
+<script>
+/* ---------------- 数据 ---------------- */
+const TICK = '<svg width="11" height="9" viewBox="0 0 11 9" fill="none"><path d="M1 4.4 4.1 7.5 10 1.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TODAY = '2026-12-01';
+const WEEK = ['周日','周一','周二','周三','周四','周五','周六'];
+
+// 过去几天的记录（真实 App 里是 days/ 下每天一个文件，只读）
+const PAST = {
+  '2026-11-28': [
+    {title:'整理桌面照片', group:'other',     project:'学习', status:'done'},
+    {title:'写周报',       group:'important', project:'日常', status:'done'},
+    {title:'买牛奶',       group:'other',     project:null,   status:'done'}
+  ],
+  '2026-11-29': [
+    {title:'交报销单',     group:'important', project:'日常', status:'moved', to:'2026-11-30'},
+    {title:'会议纪要',     group:'other',     project:'日常', status:'done'},
+    {title:'预约体检',     group:'other',     project:null,   status:'done'}
+  ],
+  '2026-11-30': [
+    {title:'交报销单',     group:'important', project:'日常', status:'moved', to:'2026-12-01'},
+    {title:'看那篇文章',   group:'other',     project:'学习', status:'moved', to:'2026-12-01'},
+    {title:'回复张总',     group:'important', project:'日常', status:'done'},
+    {title:'整理照片',     group:'other',     project:'学习', status:'done'}
+  ]
+};
+
+function seed(){
+  return [
+    {id:'t1', title:'回邮件给张总',   group:'important', project:'日常', date:TODAY, done:true,  carried:0, source:'me'},
+    {id:'t2', title:'交报销单',       group:'important', project:'日常', date:TODAY, done:false, carried:2, source:'me'},
+    {id:'t3', title:'确认周五的场地', group:'important', project:'活动', date:TODAY, done:false, carried:0, source:'me'},
+    {id:'t4', title:'买牛奶',         group:'other',     project:null,   date:TODAY, done:true,  carried:0, source:'me'},
+    {id:'t5', title:'看那篇文章',     group:'other',     project:'学习', date:TODAY, done:false, carried:1, source:'me'},
+    {id:'t6', title:'整理桌面照片',   group:'other',     project:'学习', date:TODAY, done:false, carried:0, source:'me'},
+    {id:'t7', title:'把旅行清单发群里', group:'other',   project:'活动', date:TODAY, done:false, carried:0, source:'me'}
+  ];
+}
+
+const state = {
+  tasks: seed(),
+  viewDate: TODAY,
+  calMonth: TODAY.slice(0,7),
+  calOpen: false,
+  tab: 'today',
+  projectOpen: null,
+  group: 'other',
+  hideDone: false,
+  online: true,
+  pending: 0
+};
+
+/* ---------------- 日期工具 ---------------- */
+const $ = s => document.querySelector(s);
+const d2s = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const s2d = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d, 12); };
+const addDays = (s,n) => { const d = s2d(s); d.setDate(d.getDate()+n); return d2s(d); };
+const dayDiff = (a,b) => Math.round((s2d(a) - s2d(b)) / 86400000);
+const label = s => { const d = s2d(s); return `${d.getMonth()+1}月${d.getDate()}日 ${WEEK[d.getDay()]}`; };
+const relText = s => {
+  const n = dayDiff(s, TODAY);
+  if(n === 0) return '今天';
+  if(n === 1) return '明天';
+  if(n === -1) return '昨天';
+  return n > 0 ? `${n} 天后` : `${-n} 天前`;
+};
+const isPast = s => s < TODAY;
+const isFuture = s => s > TODAY;
+
+/* ---------------- 数据访问 ---------------- */
+const liveFor = date => state.tasks.filter(t => t.date === date);
+const hasRecord = date => date === TODAY || !!PAST[date] || state.tasks.some(t => t.date === date);
+const recordItems = date => date === TODAY ? liveFor(date) : (PAST[date] || null);
+const countOf = date => {
+  if(date === TODAY){
+    const l = liveFor(date);
+    return {done: l.filter(t => t.done).length, total: l.length, carried: l.filter(t => t.carried>0).length};
+  }
+  const r = PAST[date];
+  if(!r) return null;
+  return {
+    done: r.filter(i => i.status === 'done').length,
+    total: r.length,
+    carried: r.filter(i => i.status === 'moved').length
+  };
+};
+
+/* ---------------- 通用 ---------------- */
+const el = (t, c, h) => { const n = document.createElement(t); if(c) n.className = c; if(h!=null) n.innerHTML = h; return n; };
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+function todayStats(){
+  const l = liveFor(TODAY);
+  return {done: l.filter(t=>t.done).length, total: l.length};
+}
+
+/* ---------------- 小组件（永远显示今天） ---------------- */
+function renderWidgets(){
+  const s = todayStats();
+  const items = state.tasks.filter(t => t.date === TODAY)
+    .sort((a,b) => Number(a.done) - Number(b.done) || b.carried - a.carried).slice(0,4);
+
+  const head = `<div class="w-head">
+      <span class="w-date">今天 · 12月1日</span>
+      <span class="w-count"><b>${s.done}</b>/${s.total} 完成</span>
+    </div>`;
+
+  if(!s.total){
+    $('#widgetMd').innerHTML = head + `<div class="w-empty">今天还没有任务<br><span>点右上角图标加一条</span></div>`;
+  } else {
+    $('#widgetMd').innerHTML = head + `
+    <ul class="w-list">
+      ${items.map(t => `
+        <li class="w-item ${t.done?'done':''}" data-id="${t.id}">
+          <span class="box" role="checkbox" aria-checked="${t.done}" tabindex="0" aria-label="${t.title}">${TICK}</span>
+          <span class="t">${t.title}
+            ${t.carried>0 ? `<span class="tag warn" style="margin-left:4px">顺延${t.carried}天</span>` : ''}
+          </span>
+        </li>`).join('')}
+    </ul>
+    ${s.total > 4 ? `<div class="w-more">还有 ${s.total-4} 条，点菜单栏图标看全部</div>` : ''}`;
+  }
+
+  const next = items.find(t => !t.done);
+  const tail = !s.total ? `<b>还没有任务</b>点图标加一条`
+             : next ? `<b>下一步</b>${next.title}`
+             : `<b>都做完了</b>可以收工了`;
+  $('#widgetSm').innerHTML = `
+    <div>
+      <div class="big">${s.done}<span>/${s.total}</span></div>
+      <div class="lab">今天完成</div>
+    </div>
+    <div class="next">${tail}</div>`;
+
+  $('#menuCount').textContent = `${s.done}/${s.total}`;
+}
+
+/* ---------------- 清单 ---------------- */
+function taskRow(t){
+  const meta = [];
+  if(t.carried > 0) meta.push(`<span class="tag warn">顺延 ${t.carried} 天</span>`);
+  if(t.project) meta.push(`<span class="tag">#${t.project}</span>`);
+  if(t.source === 'agent') meta.push(`<span class="tag agent">来自 agent</span>`);
+
+  return `<div class="row ${t.done?'done':''}" data-id="${t.id}">
+    <span class="box" role="checkbox" aria-checked="${t.done}" tabindex="0" aria-label="${t.title}">${TICK}</span>
+    <div class="main">
+      <div class="t">${t.title}</div>
+      ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
+    </div>
+    <button class="move" data-act="move" title="换到另一组">换组</button>
+  </div>`;
+}
+
+function pastRow(item){
+  const moved = item.status === 'moved';
+  const meta = [];
+  if(moved) meta.push(`<span class="tag warn">顺延到 ${label(item.to)}</span>`);
+  if(item.project) meta.push(`<span class="tag">#${item.project}</span>`);
+  return `<div class="row ${item.status==='done'?'done':''}">
+    <span class="box ${moved?'ghost':''}" role="img" aria-label="${item.status==='done'?'当天完成':'顺延走了'}">${TICK}</span>
+    <div class="main">
+      <div class="t">${item.title}</div>
+      ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function emptyBlock(date){
+  if(date === TODAY) return `<div class="empty"><b>今天还是空的</b>在上面输入一行，回车就加进来。<br>昨天没做完的会自动顺延到这里。</div>`;
+  if(isFuture(date)) return `<div class="empty"><b>这天还没排事情</b>可以直接输入，提前把要做的事排进来。<br>到那天它会出现在清单里。</div>`;
+  return `<div class="empty"><b>这天没有记录</b>App 是从 11 月 28 日开始用的。<br>之后每天都会自动留一份。</div>`;
+}
+
+function listBar(shown, done){
+  if(!done) return '';
+  const left = state.hideDone ? `${shown} 条没做完` : `共 ${shown} 条 · 已完成 ${done}`;
+  return `<div class="list-bar">
+    <span>${shown ? left : '都做完了'}</span>
+    <button class="chip ${state.hideDone?'on':''}" data-act="hideDone">
+      ${state.hideDone ? `显示已完成 ${done}` : `隐藏已完成 ${done}`}
+    </button>
+  </div>`;
+}
+
+function allDoneBlock(done){
+  return `<div class="empty"><b>都做完了</b>这天没有剩下的事。
+    <button class="link" data-act="hideDone">显示已完成的 ${done} 条</button></div>`;
+}
+
+function renderToday(){
+  const date = state.viewDate;
+  const body = $('#poBody');
+
+  if(isPast(date)){
+    const items = PAST[date];
+    if(!items || !items.length){ body.innerHTML = emptyBlock(date); return; }
+    const done = items.filter(i => i.status === 'done').length;
+    const shown = state.hideDone ? items.filter(i => i.status !== 'done') : items;
+    const imp = shown.filter(i => i.group === 'important');
+    const oth = shown.filter(i => i.group === 'other');
+
+    body.innerHTML = listBar(shown.length, done) +
+      (shown.length
+        ? (imp.length ? `<div class="group-h"><span class="flag"></span>重要 <span class="n">${imp.length}</span></div>${imp.map(pastRow).join('')}` : '') +
+          (oth.length ? `<div class="group-h other"><span class="flag"></span>其他 <span class="n">${oth.length}</span></div>${oth.map(pastRow).join('')}` : '')
+        : allDoneBlock(done));
+    return;
+  }
+
+  const list = liveFor(date);
+  if(!list.length){ body.innerHTML = emptyBlock(date); return; }
+
+  const done = list.filter(t => t.done).length;
+  const shown = state.hideDone ? list.filter(t => !t.done) : list;
+  const imp = shown.filter(t => t.group === 'important').sort((a,b)=>Number(a.done)-Number(b.done) || b.carried-a.carried);
+  const oth = shown.filter(t => t.group === 'other').sort((a,b)=>Number(a.done)-Number(b.done) || b.carried-a.carried);
+
+  body.innerHTML = listBar(shown.length, done) +
+    (shown.length
+      ? (imp.length ? `<div class="group-h"><span class="flag"></span>重要 <span class="n">${imp.length}</span></div>${imp.map(taskRow).join('')}` : '') +
+        (oth.length ? `<div class="group-h other"><span class="flag"></span>其他 <span class="n">${oth.length}</span></div>${oth.map(taskRow).join('')}` : '') +
+        (!imp.length ? `<div class="group-h"><span class="flag"></span>重要 <span class="n">0</span></div><div class="empty" style="padding:14px">这一天还没有重要的事。按 ⌘↵ 可以把新加的事项放进这一组。</div>` : '')
+      : allDoneBlock(done));
+}
+
+/* ---------------- 项目 ---------------- */
+function renderProjects(){
+  const body = $('#poBody');
+  const names = [...new Set(state.tasks.map(t => t.project).filter(Boolean))];
+
+  if(state.projectOpen){
+    const name = state.projectOpen;
+    const list = state.tasks.filter(t => t.project === name).sort((a,b) => Number(a.done) - Number(b.done));
+    const done = list.filter(t => t.done).length;
+    const pct = list.length ? Math.round(done/list.length*100) : 0;
+    body.innerHTML = `<button class="back" data-act="back">‹ 所有项目</button>
+      <div class="pd-head"><h2>${name}</h2><span>${done}/${list.length} 完成</span></div>
+      <div class="bar" style="margin:0 10px 6px"><i style="width:${pct}%"></i></div>
+      ${list.map(taskRow).join('')}`;
+    return;
+  }
+
+  body.innerHTML = names.map(name => {
+    const list = state.tasks.filter(t => t.project === name);
+    const done = list.filter(t => t.done).length;
+    const pct = list.length ? Math.round(done/list.length*100) : 0;
+    return `<div class="proj" data-p="${name}">
+      <div class="ring" style="background:conic-gradient(var(--green) ${pct}%, #e8e2db 0)">
+        <span style="background:#fff;width:22px;height:22px;border-radius:50%;display:grid;place-items:center">${pct}%</span>
+      </div>
+      <div class="nm">${name}<small>${list.length} 条任务 · ${done} 条完成</small></div>
+      <span class="arrow">›</span>
+    </div>`;
+  }).join('') + `<div class="empty" style="padding:18px">没有挂项目的任务会收在「收集箱」。</div>`;
+}
+
+/* ---------------- 记录 ---------------- */
+function renderHistory(){
+  const body = $('#poBody');
+  const days = [];
+  for(let i = 6; i >= 0; i--) days.push(addDays(TODAY, -i));
+
+  const totalDone = days.reduce((a,d) => a + (countOf(d)?.done || 0), 0);
+
+  body.innerHTML = `<div class="hsum">过去 7 天完成 <b>${totalDone}</b> 条 <span class="hsum-tip">点任意一天看当天清单</span></div>
+    <div class="hist">${days.map(d => {
+      const c = countOf(d);
+      const pct = c && c.total ? Math.round(c.done/c.total*100) : 0;
+      return `<div class="hrow ${d===TODAY?'today':''} ${d===state.viewDate?'sel':''}" data-day="${d}">
+        <span class="d">${d===TODAY?'今天':d.slice(5)}</span>
+        <span class="hb">${c ? `<i style="width:${pct}%"></i>` : '<em class="nodata"></em>'}</span>
+        <span class="v">${c ? `${c.done}/${c.total}` : '—'}</span>
+      </div>`;
+    }).join('')}
+    </div>
+    <div class="empty" style="padding:16px 16px 22px;text-align:left">
+      每天留一份：计划了几条、完成几条。只读，改不了。
+    </div>`;
+}
+
+/* ---------------- 日历 ---------------- */
+function renderCal(){
+  const cal = $('#cal');
+  if(!state.calOpen){ cal.classList.remove('open'); return; }
+  cal.classList.add('open');
+
+  const [y,m] = state.calMonth.split('-').map(Number);
+  const first = new Date(y, m-1, 1, 12);
+  const startPad = (first.getDay() + 6) % 7;          // 周一为一周开始
+  const total = new Date(y, m, 0, 12).getDate();
+  const cells = [];
+  for(let i=0;i<startPad;i++) cells.push('<span class="cal-cell blank"></span>');
+  for(let d=1; d<=total; d++){
+    const ds = `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const cls = ['cal-cell'];
+    if(ds === TODAY) cls.push('today');
+    if(ds === state.viewDate) cls.push('sel');
+    if(hasRecord(ds)) cls.push('has-rec');
+    cells.push(`<button class="${cls.join(' ')}" data-day="${ds}" aria-label="${label(ds)}">${d}</button>`);
+  }
+  cal.innerHTML = `
+    <div class="cal-head">
+      <button data-cal="-1" aria-label="上个月">‹</button>
+      <span>${y} 年 ${m} 月</span>
+      <button data-cal="1" aria-label="下个月">›</button>
+    </div>
+    <div class="cal-week">${['一','二','三','四','五','六','日'].map(w=>`<span>${w}</span>`).join('')}</div>
+    <div class="cal-grid">${cells.join('')}</div>
+    <div class="cal-foot"><button data-cal-today>回到今天</button><span>有圆点的日子有清单</span></div>`;
+}
+
+/* ---------------- 总渲染 ---------------- */
+function render(){
+  const date = state.viewDate;
+  const c = countOf(date);
+
+  $('#poDate').textContent = label(date);
+  $('#poRel').textContent = relText(date);
+  $('#poRel').className = 'rel' + (date === TODAY ? ' on' : '');
+  $('#poCount').textContent = c ? `${c.done} / ${c.total} 完成` : '没有记录';
+  $('#poBar').style.width = (c && c.total ? Math.round(c.done/c.total*100) : 0) + '%';
+
+  if(state.tab === 'today') renderToday();
+  else if(state.tab === 'projects') renderProjects();
+  else renderHistory();
+
+  // 底部输入：过去只读
+  const ro = isPast(date);
+  $('#poFoot').style.display = (state.tab === 'today' && !ro) ? '' : 'none';
+  const roNote = $('#roNote');
+  roNote.style.display = (state.tab === 'today' && ro) ? '' : 'none';
+  if(ro) roNote.innerHTML = `过去的日子是存档，改不了。<button class="link" data-goto-today>回到今天</button>`;
+
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+  renderCal();
+  renderWidgets();
+}
+
+/* ---------------- 交互 ---------------- */
+function toggle(id){
+  const t = state.tasks.find(x => x.id === id);
+  if(!t) return;
+  t.done = !t.done;
+  render();
+  const s = todayStats();
+  if(t.date === TODAY && s.total > 0 && s.done === s.total) toast('今天的清单清空了，干得漂亮');
+}
+function move(id){
+  const t = state.tasks.find(x => x.id === id);
+  if(!t || isPast(state.viewDate)) return;
+  t.group = t.group === 'important' ? 'other' : 'important';
+  render();
+  toast(`已换到「${t.group === 'important' ? '重要' : '其他'}」`);
+}
+function goDate(next, keepTab){
+  state.viewDate = next;
+  state.calMonth = next.slice(0,7);
+  state.calOpen = false;
+  if(!keepTab) state.tab = 'today';
+  state.projectOpen = null;
+  render();
+}
+function addTask(title, group){
+  state.tasks.push({
+    id: 't' + Date.now() + Math.random().toString(16).slice(2,6),
+    title, group, project: null,
+    date: state.viewDate,
+    done: false, carried: 0, source: 'me'
+  });
+  if(!state.online) state.pending++;
+  render();
+}
+
+document.addEventListener('click', e => {
+  const box = e.target.closest('.row .box, .w-item .box');
+  if(box){
+    const holder = box.closest('[data-id]');
+    if(holder) toggle(holder.dataset.id);
+    return;
+  }
+  if(e.target.closest('[data-act="hideDone"]')){
+    state.hideDone = !state.hideDone;
+    render();
+    toast(state.hideDone ? '已隐藏完成的事' : '已显示全部');
+    return;
+  }
+  const mv = e.target.closest('[data-act="move"]');
+  if(mv){ move(mv.closest('[data-id]').dataset.id); return; }
+  const back = e.target.closest('[data-act="back"]');
+  if(back){ state.projectOpen = null; render(); return; }
+  const proj = e.target.closest('.proj');
+  if(proj){ state.projectOpen = proj.dataset.p; render(); return; }
+  const hrow = e.target.closest('.hrow[data-day]');
+  if(hrow){ goDate(hrow.dataset.day); return; }
+  const nav = e.target.closest('[data-nav]');
+  if(nav){ goDate(addDays(state.viewDate, Number(nav.dataset.nav))); return; }
+  const calNav = e.target.closest('[data-cal]');
+  if(calNav){
+    const [y,m] = state.calMonth.split('-').map(Number);
+    const d = new Date(y, m-1 + Number(calNav.dataset.cal), 1, 12);
+    state.calMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    renderCal(); return;
+  }
+  const calDay = e.target.closest('.cal-cell[data-day]');
+  if(calDay){ goDate(calDay.dataset.day); return; }
+  if(e.target.closest('[data-cal-today]')){ goDate(TODAY); return; }
+  if(e.target.closest('[data-goto-today]')){ goDate(TODAY); return; }
+  const dateBtn = e.target.closest('#dateBtn');
+  if(dateBtn){ state.calOpen = !state.calOpen; renderCal(); return; }
+  if(e.target.closest('#cal')){
+    // 点日历的空白处也收起
+    if(state.calOpen){ state.calOpen = false; renderCal(); }
+    return;
+  }
+  if(state.calOpen){ state.calOpen = false; renderCal(); }
+  const tab = e.target.closest('.tabs button');
+  if(tab){ state.tab = tab.dataset.tab; state.projectOpen = null; state.calOpen = false; render(); return; }
+  const seg = e.target.closest('.seg button');
+  if(seg){
+    state.group = seg.dataset.group;
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.group === state.group)));
+    return;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if((e.key === ' ' || e.key === 'Enter') && document.activeElement.classList.contains('box')){
+    e.preventDefault();
+    const holder = document.activeElement.closest('[data-id]');
+    if(holder) toggle(holder.dataset.id);
+  }
+  if(e.key === 'Escape'){ if(state.calOpen){ state.calOpen = false; renderCal(); } else closePopover(); }
+  if(e.target.id !== 'addInput' && document.activeElement.tagName !== 'INPUT'){
+    if(e.key === 'ArrowLeft'){ goDate(addDays(state.viewDate, -1)); }
+    if(e.key === 'ArrowRight'){ goDate(addDays(state.viewDate, 1)); }
+  }
+});
+
+/* 弹出窗口 */
+const pop = $('#popover'), menuBtn = $('#menuBtn');
+function openPopover(){
+  pop.classList.add('open');
+  menuBtn.setAttribute('aria-expanded','true');
+  hideNotif();
+  setTimeout(() => { if(!isPast(state.viewDate)) $('#addInput').focus(); }, 120);
+}
+function closePopover(){
+  pop.classList.remove('open');
+  menuBtn.setAttribute('aria-expanded','false');
+  state.calOpen = false;
+}
+menuBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  pop.classList.contains('open') ? closePopover() : openPopover();
+});
+
+/* 输入 */
+$('#addInput').addEventListener('keydown', e => {
+  if(e.key !== 'Enter') return;
+  const v = e.target.value.trim();
+  if(!v) return;
+  const group = e.metaKey ? 'important' : state.group;
+  addTask(v, group);
+  e.target.value = '';
+  toast(`已加入「${group === 'important' ? '重要' : '其他'}」`);
+});
+
+/* 通知 */
+function showNotif(){
+  const left = liveFor(TODAY).filter(t => !t.done).length;
+  $('#notifTitle').textContent = left ? `今天还有 ${left} 件事没做完` : '今天的清单都清空了';
+  $('#notifText').textContent = left ? '要不要花两分钟更新一下清单？没做完的明天会接着来。' : '要不要更新一下今天的清单？';
+  $('#notif').classList.add('show');
+}
+function hideNotif(){ $('#notif').classList.remove('show'); }
+$('#notif').addEventListener('click', () => { goDate(TODAY); openPopover(); });
+
+/* 原型控制 */
+$('#btnReset').addEventListener('click', () => {
+  state.tasks = seed(); state.viewDate = TODAY; state.calMonth = TODAY.slice(0,7);
+  state.tab='today'; state.projectOpen=null; state.online=true; state.pending=0; state.calOpen=false;
+  updateSync(); render(); toast('已回到初始状态'); openPopover();
+});
+$('#btnNotif').addEventListener('click', () => { closePopover(); showNotif(); });
+$('#btnAgent').addEventListener('click', () => {
+  state.tasks.push(
+    {id:'a'+Date.now(), title:'周五前交报销', group:'important', project:'日常', date:TODAY, done:false, carried:0, source:'agent'},
+    {id:'b'+Date.now(), title:'回复王工的邮件', group:'other', project:null, date:TODAY, done:false, carried:0, source:'agent'}
+  );
+  goDate(TODAY); openPopover(); render();
+  toast('agent 加了 2 条');
+});
+$('#btnOffline').addEventListener('click', () => {
+  state.online = !state.online;
+  updateSync();
+  toast(state.online ? '网络恢复了，正在补传' : '断网了，本地照常用');
+});
+$('#btnClear').addEventListener('click', () => {
+  state.tasks = state.tasks.filter(t => t.date !== state.viewDate);
+  goDate(state.viewDate); openPopover(); render();
+});
+
+function updateSync(){
+  const s = $('#syncStatus');
+  if(state.online){
+    s.innerHTML = `<span class="dot"></span><span>已同步</span>`;
+    state.pending = 0;
+  } else {
+    s.innerHTML = `<span class="dot off"></span><span>离线 · 离线时照常可用</span>`;
+  }
+}
+
+function tickClock(){
+  const now = new Date();
+  const wd = ['周日','周一','周二','周三','周四','周五','周六'][now.getDay()];
+  $('#clock').textContent = `${wd} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+setInterval(tickClock, 20000);
+
+/* ---------------- 启动 ---------------- */
+tickClock();
+updateSync();
+render();
+setTimeout(openPopover, 700);
+
+</script>
+</body>
+</html>

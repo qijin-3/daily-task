@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# 构建菜单栏 App，组装成 .app 包（本机自签名，不装到系统目录）。
+# 用法：scripts/build-app.sh [debug|release]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+CONFIG="${1:-release}"
+APP_NAME="DailyTask"
+APP=".build/${APP_NAME}.app"
+
+echo "→ 编译（${CONFIG}）"
+swift build -c "${CONFIG}" --product "${APP_NAME}"
+
+BIN=".build/${CONFIG}/${APP_NAME}"
+if [ ! -x "${BIN}" ]; then
+  echo "找不到可执行文件：${BIN}" >&2
+  exit 1
+fi
+
+echo "→ 组装 ${APP}"
+rm -rf "${APP}"
+mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
+cp "${BIN}" "${APP}/Contents/MacOS/${APP_NAME}"
+cp Support/Info.plist "${APP}/Contents/Info.plist"
+if [ -d Support/Resources ]; then
+  cp -R Support/Resources/. "${APP}/Contents/Resources/"
+fi
+
+echo "→ 自签名（ad-hoc）"
+codesign --force --deep --sign - "${APP}" >/dev/null 2>&1 || {
+  echo "签名失败；没有签名身份时 App 仍可在本机运行，但系统通知可能不弹。" >&2
+}
+
+echo "完成：${APP}"
+echo "打开：open \"${APP}\""

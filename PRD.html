@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>每日清单 · 需求说明（PRD）</title>
+<link rel="stylesheet" href="assets/basecoat.cdn.min.css" />
+<script src="assets/all.min.js" defer></script>
+<style>
+  :root { --ink:#1c1b1a; --ink-2:#5d5a56; --line:#e4e0da; --paper:#fbfaf8; --accent:#b8532f; }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--ink);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width: 820px; margin:0 auto; padding: 56px 24px 120px; }
+  h1 { font-size: 30px; line-height:1.3; margin:0 0 8px; letter-spacing:-.01em; }
+  h2 { font-size: 21px; line-height:1.4; margin: 56px 0 12px; letter-spacing:-.01em; }
+  h3 { font-size: 17px; line-height:1.5; margin: 28px 0 8px; }
+  p, li { color: var(--ink-2); }
+  p { margin: 0 0 12px; max-width: 72ch; }
+  ul, ol { padding-left: 1.35em; margin: 0 0 14px; }
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+  li { margin: 0 0 6px; max-width: 70ch; display: list-item; }
+  li::marker { color: #b3aca3; }
+  th:first-child, td:first-child { width: 64px; }
+  th:nth-child(2), td:nth-child(2) { white-space: nowrap; }
+  .card p { margin-bottom: 10px; }
+  li strong, p strong { color: var(--ink); font-weight: 600; }
+  a { color: var(--accent); }
+  .meta { font-size: 13px; color:#8a857e; letter-spacing:.02em; margin-bottom: 34px; }
+  .meta span + span::before { content:"·"; margin: 0 8px; color:#c9c3bb; }
+  .lede { font-size: 18px; color: var(--ink); line-height:1.7; }
+  .rule { height:1px; background:var(--line); margin:40px 0; border:0; }
+  .kicker { font-size: 12px; letter-spacing:.12em; text-transform: uppercase; color:#a09a92; margin: 0 0 10px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius: 12px; padding: 18px 18px 6px; }
+  .card h3 { margin-top: 0; }
+  .card section { font-size: 15px; }
+  .pill { display:inline-block; font-size:12px; padding:2px 9px; border-radius:999px; background:#efe9e2; color:#6b655e; margin-right:6px; }
+  .pill.now { background:#fbe9e2; color:#9c4526; }
+  .flow { display:flex; align-items:stretch; gap:10px; flex-wrap:wrap; margin: 16px 0 24px; }
+  .flow div { flex:1 1 150px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:14px; line-height:1.6; }
+  .flow div b { display:block; font-size:13px; color:var(--accent); margin-bottom:2px; }
+  table { width:100%; border-collapse: collapse; font-size:14.5px; margin: 10px 0 18px; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { font-size:12.5px; letter-spacing:.06em; color:#8a857e; font-weight:600; background:#f6f3ef; }
+  td:first-child { white-space:nowrap; font-variant-numeric: tabular-nums; color:#8a857e; font-size:13px; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace; font-size:13px; }
+  code { background:#f2eee9; padding:1px 5px; border-radius:4px; color:#5a4f45; }
+  pre { background:#f6f3ef; border:1px solid var(--line); border-radius:10px; padding:14px 16px; overflow:auto; line-height:1.6; color:#4a443d; }
+  pre code { background:none; padding:0; }
+  details { border-top:1px solid var(--line); padding: 14px 0 6px; }
+  details summary { cursor:pointer; font-weight:600; font-size:16.5px; list-style:none; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  details summary::-webkit-details-marker { display:none; }
+  details summary::after { content:"展开"; font-size:12px; font-weight:500; color:#a09a92; border:1px solid var(--line); border-radius:999px; padding:2px 10px; }
+  details[open] summary::after { content:"收起"; }
+  details > section, details > div { padding-top: 12px; }
+  .decide { background:#fff; border:1px solid var(--line); border-left:3px solid var(--accent); border-radius: 0 10px 10px 0; padding: 16px 18px 6px; margin: 14px 0; }
+  .decide h3 { margin: 0 0 4px; }
+  .decide p { margin-bottom: 8px; font-size:14.5px; }
+  .rec { font-size:14px; color:#3f3a34; background:#f4f0eb; border-radius:8px; padding:8px 12px; display:inline-block; margin-bottom: 10px; }
+  .proto-frame { width:100%; height: 780px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+  .muted { color:#8a857e; font-size:13.5px; }
+  .note { font-size:13.5px; color:#8a857e; border-left:2px solid var(--line); padding-left:12px; margin: 8px 0 12px; }
+  @media (max-width: 680px) { .grid2 { grid-template-columns: 1fr; } .wrap { padding: 36px 18px 80px; } h1 { font-size:25px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <p class="kicker">需求说明 · PRD</p>
+  <h1>每日清单</h1>
+  <p class="meta"><span>状态：菜单栏版可用，桌面小组件暂缓</span><span>2026-12-01</span><span>v0.3</span><span>工作名，可改</span></p>
+
+  <p class="lede">一个住在 Mac 菜单栏里的小工具：随手记下今天要做的事，分成「重要」和「其他」；没做完的第二天自动接着来。每天一份清单，随时翻回去看那天做了什么。所有内容存成纯文本，同步到坚果云，你自己的 agent 在另一台机器上能直接读，也能往里加。</p>
+
+  <!-- 1 一眼看懂 -->
+  <h2 id="glance">一眼看懂</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>给谁用</h3>
+      <section><p>你自己。一台 Mac，每天几十条任务，不想为记事情再开一个网页。</p></section>
+    </div>
+    <div class="card">
+      <h3>解决什么</h3>
+      <section><p>事情记在脑子里会漏；记在别的地方，你的 agent 读不到。这个工具让「你记」和「agent 读」用的是同一份数据。</p></section>
+    </div>
+  </div>
+
+  <h3>和现成工具的区别</h3>
+  <p>「提醒事项」这类 App 已经能做 80% 的功能。它们缺的是最后一环：数据关在自己家里，agent 拿不到。这个工具的数据就是几个纯文本文件，谁都能读。</p>
+
+  <!-- 2 范围 -->
+  <h2 id="scope">本次做什么</h2>
+  <p>首版七件事，先做 6 件（2026-12-01 更新）。<strong>桌面小组件暂缓</strong>：本机没有 Xcode，打不出来；你已确认先只做菜单栏，等装好 Xcode 再补。</p>
+  <ol>
+    <li><strong>菜单栏随手记。</strong>点开图标就是一个输入框，打一行字回车就进今天的清单，默认归「其他」，⌘↵ 归「重要」。</li>
+    <li><span class="pill">暂缓</span><strong>桌面小组件。</strong>桌面上盯着今天的清单和完成数，点一下就能勾掉。不能打字（苹果限制，见下）。<span class="muted">这一项等 Xcode 到位再做，其余 6 件不受影响。</span></li>
+    <li><strong>未完成自动顺延。</strong>第二天早上打开，昨天没做的已经在那儿了，旁边标着「顺延 2 天」。</li>
+    <li><strong>晚上提醒一次。</strong>默认 21:00 弹一个系统通知，问的是「要不要更新一下今天的清单」。点一下直接打开清单，时间可以改。</li>
+    <li><strong>项目 + 每日记录。</strong>任务可以挂到项目下，点进项目看全部；每天自动留一份记录，只记两个数：排了几条、做完几条。</li>
+    <li><strong>每天一份清单，能翻回去。</strong>顶部左右箭头切换日期，点日期打开日历。每一天都有自己的一份清单，过去几天的完成情况随时翻得到；未来的日子可以提前排。</li>
+    <li><strong>做完的可以藏起来。</strong>清单顶部一个按钮，把已完成的全收起来，眼前只剩还没做的。再点一下又回来。</li>
+  </ol>
+  <p>另外两件是这次的重点，单独说：<strong>跨端同步</strong>（坚果云 WebDAV）和 <strong>agent 读写</strong>（纯文本协议）。</p>
+
+  <h3>本次不做</h3>
+  <ul>
+    <li>iPhone / iPad 端（你说不用）</li>
+    <li>多人共享、协作分工</li>
+    <li>子任务、甘特图、时间块排程</li>
+    <li>AI 自动拆任务、语音输入</li>
+    <li>从其他 App 导入历史数据</li>
+  </ul>
+
+  <!-- 3 流程与验收 -->
+  <h2 id="flow">核心流程</h2>
+  <div class="flow">
+    <div><b>晚上 21:00</b>通知响了 → 点开 → 看今天还剩什么 → 补两条、删一条 → 关掉睡觉</div>
+    <div><b>白天</b>想到一件事 → 点菜单栏 → 打一行 → 回车 → 继续干活</div>
+    <div><b>做完</b>桌面上点一下勾掉，或者菜单栏里勾掉，两边同步</div>
+    <div><b>第二天</b>没勾的自动进新的一天，标着顺延了几天</div>
+    <div><b>想回看</b>点日期翻到上周三 → 那天做了几条、哪几条没做完、哪几条顺延走了，一眼看清</div>
+  </div>
+
+  <h2 id="accept">验收</h2>
+  <p>每条都能当场演示一遍，不用猜。</p>
+  <table>
+    <thead><tr><th>编号</th><th>要求</th><th>怎样算通过</th></tr></thead>
+    <tbody>
+      <tr><td>R1</td><td>菜单栏记一条</td><td>点图标 → 输入「买牛奶」→ 回车 → 立刻出现在「其他」组；输入时按 ⌘↵ 则进「重要」组</td></tr>
+      <tr><td>R2</td><td>两个分组</td><td>清单上明确分成「重要」「其他」两块；任一条任务可以一键换组；重要组排在前面</td></tr>
+      <tr><td>R3</td><td>未完成顺延</td><td>今天留 2 条没勾，把系统日期改到明天再打开 → 这 2 条出现在明天的清单，且标着「顺延 1 天」；勾掉的不出现</td></tr>
+      <tr><td>R4</td><td>晚间提醒</td><td>设 21:00，到点收到系统通知，说「今天还有 3 件事没做完，要不要更新一下清单」；点通知直接打开今天的清单；时间可改；一天只弹一次</td></tr>
+      <tr><td>R5</td><td>项目视图</td><td>任务挂到项目「日常」→ 项目页能看到该项目全部任务、完成进度；没有项目的任务收在「收集箱」</td></tr>
+      <tr><td>R6</td><td>桌面小组件 <span class="pill">暂缓</span></td><td>桌面上添加小组件 → 显示今天的任务与完成数 → 点某条能勾掉，App 内同步变化 → 重启 Mac 后状态仍在<br><span class="muted">暂缓：等装好 Xcode 再验，本轮不算失败也不算通过。</span></td></tr>
+      <tr><td>R7</td><td>每日记录</td><td>过了当天再回看：能看到那天排了几条、做完几条，连续 7 天都能翻到；不记你说的每句话、不记改动过程</td></tr>
+      <tr><td>R8</td><td>同步到坚果云</td><td>加一条任务后，坚果云网页里能看到文件变化；断网时 App 照常可用，联网后自动补传</td></tr>
+      <tr><td>R9</td><td>agent 能读</td><td>在另一台机器上读 <code>today.md</code>，能看懂今天有哪些任务、哪些做完了、哪些是顺延来的</td></tr>
+      <tr><td>R10</td><td>agent 能加</td><td>agent 往 <code>inbox/</code> 放一个文件 → App 同步后弹出提示「agent 加了 2 条」→ 清单里出现这 2 条，来源标为 agent</td></tr>
+      <tr><td>R11</td><td>切换日期</td><td>点 ‹ › 或打开日历任选一天 → 标题变成那天、清单换成那天的内容；点「回到今天」立刻回来；键盘左右键也能切</td></tr>
+      <tr><td>R12</td><td>每天都有清单</td><td>随便点进一个没用过的日期 → 显示「这天没有记录」而不是报错；从开始用的那天起，每一天都有一份记录，空的那天也有一份</td></tr>
+      <tr><td>R13</td><td>隐藏已完成</td><td>点清单顶部的「隐藏已完成」→ 勾掉的条目消失，只剩没做的；按钮变成「显示已完成 N」，再点回来；全部做完时显示「都做完了」，不会剩一块空白</td></tr>
+    </tbody>
+  </table>
+
+  <!-- 4 原型 -->
+  <h2 id="proto">看原型</h2>
+  <p>原型模拟的是 Mac 上的样子：桌面上有小组件，右上角有菜单栏图标，点开是今天的清单。里面可以直接加任务、打勾、切项目、看记录。</p>
+  <p>想试日期切换：点标题两边的 ‹ ›，或者点中间日期打开日历；在「记录」里点某一天，也会直接跳到那天。</p>
+  <p><a href="prototype/index.html" target="_blank" rel="noopener"><strong>单独打开原型 ↗</strong></a> <span class="muted">（建议全屏看）</span></p>
+  <details>
+    <summary>在页面里展开预览</summary>
+    <div>
+      <iframe class="proto-frame" src="prototype/index.html" title="每日清单原型" loading="lazy"></iframe>
+      <p class="note">原型里的数据是假的，用来演示流程；所有同步、提醒都是模拟的，没有真的连坚果云。</p>
+      <p class="note">视觉已更新（2026-12-01）：按你给的参考图重做，白底、大号星期加红点、虚线分隔、次要信息变灰。参数见 <code>design.md</code>；原型只演示流程，不再是视觉依据。</p>
+    </div>
+  </details>
+
+  <!-- 5 待决定 -->
+  <h2 id="decide">已经定下来的三件事</h2>
+  <p>上一轮你回的三件事，已经写进上面的范围，不用再回答。</p>
+
+  <div class="decide">
+    <h3>1. 提醒：只晚上一次</h3>
+    <p>默认 21:00，问的是「要不要更新一下今天的清单」。不设早上那次；想改时间、想加早上，说一声。</p>
+  </div>
+
+  <div class="decide">
+    <h3>2. 拖太久的事：照常顺延</h3>
+    <p>不自动挪走、不自动隐藏。它一直躺在清单里，标着「顺延 8 天」，你看得见，自己决定做还是删。</p>
+  </div>
+
+  <div class="decide">
+    <h3>3. 每日记录：只记计划和完成</h3>
+    <p>每天只留两个数：排了几条、做完几条。不记改动过程，不还原你一天怎么调整的。</p>
+  </div>
+
+  <h3 style="margin-top:32px">下一步</h3>
+  <p>需求已交接：项目就在这个目录，架构见 <code>ARCHITECTURE.md</code>，执行入口见 <code>AGENTS.md</code>。剩下的是搭 Xcode 工程、按切片实现。</p>
+
+  <hr class="rule" />
+
+  <!-- 完整内容 -->
+  <h2 id="detail">详细内容</h2>
+
+  <details open>
+    <summary>数据长什么样（给 agent 看的部分）</summary>
+    <div>
+      <p>坚果云里有一个目录，里面就是这些文件。全是纯文本，agent 用任何工具都能读。</p>
+      <pre><code>tasks/
+├── SCHEMA.md                字段说明，agent 进来看这一份就够
+├── state.json               全部任务和状态（机器读）
+├── today.md                 今天的清单（人和 agent 都方便读）
+├── days/2026-12-01.md       每天的记录：排了几条、做完几条（空的那天也有）
+├── projects/日常.md          每个项目一份
+└── inbox/                   agent 往这里投递新任务
+    └── done/                处理过的归档</code></pre>
+
+      <h3>today.md 大概长这样</h3>
+      <pre><code># 2026-12-01 周一 · 完成 3/8
+
+## 重要
+- [x] 回邮件给张总                    （今天完成）
+- [ ] 交报销单        #日常   顺延 2 天
+- [ ] 确认周五的场地   #活动
+
+## 其他
+- [x] 买牛奶
+- [ ] 看那篇文章                       顺延 1 天</code></pre>
+
+      <h3>agent 怎么加任务</h3>
+      <p>往 <code>inbox/</code> 里放一个新文件，名字带时间戳就不会撞车。文件内容就是一行一条，跟你在 App 里打字是同一套写法：</p>
+      <pre><code># inbox/agent-20261201-1430.txt
+- [重要] 周五前交报销 #日常
+- 回复王工的邮件</code></pre>
+      <p>App 下次同步时读进来，变成正式任务，把文件挪到 <code>inbox/done/</code>，并在界面上告诉你「agent 加了 2 条」。</p>
+      <p class="muted">为什么不直接改 state.json：两边同时写会互相覆盖。新开一个文件永远不会撞。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>技术方案（为什么这么选）</summary>
+    <div>
+      <table>
+        <tbody>
+          <tr><td>形态</td><td>macOS 原生 App（SwiftUI）。菜单栏用 MenuBarExtra，小组件用 WidgetKit，提醒用系统通知。<strong>真小组件只能原生做</strong>，网页技术做不出来。</td></tr>
+          <tr><td>数据</td><td>本地 JSON 为真，放在 App 和小组件共享的目录里。断网照常用。</td></tr>
+          <tr><td>同步</td><td>坚果云 WebDAV。改动后停 5 秒合并一次上传；每 10 分钟检查一次 inbox。失败自动重试，不会丢数据。</td></tr>
+          <tr><td>安全</td><td>用坚果云的「应用密码」，不用登录密码；存进 macOS 钥匙串。</td></tr>
+          <tr><td>冲突</td><td>Mac 是唯一正式写入方，agent 只写新文件，所以基本不会撞。万一撞了，以本机为准，并把远端旧版在本地留一份备份。</td></tr>
+          <tr><td>成本</td><td>坚果云免费额度对这点数据绰绰有余（一年总共几 MB）。不需要服务器。</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">要自己装到 Mac 上，需要苹果开发者签名（约 99 美元/年）；没有的话免费签名也能跑，但要定期重新签，比较烦。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>业务规则细节</summary>
+    <div>
+      <ul>
+        <li><strong>一天从凌晨 4 点算起。</strong>凌晨 1 点记的事还算「今天」。</li>
+        <li><strong>每天一份清单。</strong>没写任何东西的那天也留一份记录，写着「这天没有任务」，不给 agent 留空白。</li>
+        <li><strong>过去只读。</strong>看得到、不能改。要做的事往今天或以后记。</li>
+        <li><strong>隐藏只是显示开关。</strong>不影响保存、不影响顺延判断、不影响统计，关掉 App 再开还记得你的选择。</li>
+        <li><strong>未来的日子可以提前排。</strong>排在明天的，明天自动出现在清单里。</li>
+        <li><strong>顺延只发生在跨天。</strong>同一天里没做完的，晚上还是今天的。</li>
+        <li><strong>一直顺延，不自动清走。</strong>拖了 10 天也还在清单里，只是标着「顺延 10 天」，你自己看着办。</li>
+        <li><strong>删掉的任务不再出现。</strong>删除和「没做完」是两件事。</li>
+        <li><strong>分组只有两档。</strong>项目是另一个维度，一条任务可以既是「重要」又属于某个项目。</li>
+        <li><strong>每个任务有固定编号</strong>，不会变，agent 能准确指到某一条。</li>
+        <li><strong>每日记录是快照</strong>，只读，改不了历史。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>开发与测试计划</summary>
+    <div>
+      <table>
+        <thead><tr><th>切片</th><th>做什么</th><th>怎么验</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>菜单栏 + 本地数据 + 顺延 + 分组 + 隐藏已完成</td><td>走一遍 R1–R3、R7、R13</td></tr>
+          <tr><td>2</td><td>项目视图 + 提醒 + 日期切换</td><td>走 R4–R5、R11–R12</td></tr>
+          <tr><td>3</td><td>WebDAV 同步 + agent 读写</td><td>真连坚果云，断网/联网各测一次（R8–R10）</td></tr>
+          <tr><td>4</td><td>桌面小组件 <span class="pill">暂缓</span></td><td>加组件、勾选、重启后状态（R6）</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">主要风险在同步和小组件刷新：网盘限流、系统对组件刷新有节流，这两块要按真实环境测，不能只在模拟里过。</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>假设与未定项</summary>
+    <div>
+      <ul>
+        <li>只有你这台 Mac 是正式写入方，agent 只投递新任务。</li>
+        <li>同步到得了 5 分钟级就够，不追求秒级。</li>
+        <li>产品名「每日清单」是工作名，你想换随时换。</li>
+        <li>过去的日子只读，不给改；要能补记的话告诉我。</li>
+        <li>提醒默认 21:00，一天一次；具体几点等你说，或者先用默认。</li>
+        <li>项目目录还没定，等需求确认后你再给绝对路径。</li>
+      </ul>
+    </div>
+  </details>
+
+  <p class="muted" style="margin-top:56px">这份文档是需求的唯一维护入口；有改动直接改这里，不同步维护第二份。</p>
+</div>
+
+<script>
+  // 打印时自动展开折叠区，避免关键内容被藏起来
+  window.addEventListener('beforeprint', () => {
+    document.querySelectorAll('details').forEach(d => d.open = true);
+  });
+</script>
+</body>
+</html>

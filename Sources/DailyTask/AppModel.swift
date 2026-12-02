@@ -1,0 +1,270 @@
+import Foundation
+import Combine
+import DailyTaskKit
+
+/// 任务的别名：`Task` 在并发代码里会和 Swift 的 Task 撞名。
+typealias TaskItem = DailyTaskKit.Task
+
+/// 界面层状态。业务数据只在 `store` 里，这里只放「现在显示什么」。
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    let store: TaskStore
+
+    /// 正在看哪一天。
+    @Published var viewDate: DayKey
+    @Published var isCalendarOpen = false
+    /// 输入框旁边选的分组，默认「其他」。
+    @Published var selectedGroup: TaskGroup = .other
+    /// 哪些分组被收起来了（只影响显示，不动数据）。
+    @Published var collapsedGroups: Set<TaskGroup> = []
+    /// 一次性轻提示。
+    @Published private(set) var toast: String?
+    /// 刚删掉的那条，用于撤销。
+    private var lastDeletedID: String?
+
+    private var lastKnownToday: DayKey
+    private var toastToken = 0
+    private var cancellables = Set<AnyCancellable>()
+
+    init(store: TaskStore = TaskStore()) {
+        self.store = store
+        self.viewDate = store.today
+        self.lastKnownToday = store.today
+        store.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
+    }
+
+    // MARK: - 日期
+
+    var today: DayKey { store.today }
+    var isViewingToday: Bool { viewDate == today }
+    var isPastDay: Bool { viewDate < today }
+    var isFutureDay: Bool { viewDate > today }
+
+    func goTo(_ day: DayKey) {
+        viewDate = day
+        isCalendarOpen = false
+    }
+
+    func step(_ delta: Int) {
+        goTo(viewDate.adding(days: delta, calendar: store.calendar))
+    }
+
+    func backToToday() {
+        goTo(store.today)
+    }
+
+    /// 跨天后：原本在看「今天」的，跟着走到新的今天；在看别的日子就不动。
+    func refreshAfterRollover() {
+        let newToday = store.today
+        if viewDate == lastKnownToday {
+            viewDate = newToday
+        }
+        lastKnownToday = newToday
+    }
+
+    // MARK: - 当前这天
+
+    var dayTasks: [TaskItem] { store.tasks(on: viewDate) }
+
+    /// 顶部左上角那行：`12月1日 周二`；不是今天时再补「· 昨天」。
+    var dateLineTitle: String {
+        var text = "\(viewDate.monthDayTitle) \(viewDate.weekdayTitle)"
+        if !isViewingToday {
+            text += " · " + viewDate.relativeTitle(to: today, calendar: store.calendar)
+        }
+        return text
+    }
+
+    /// 过去的日子按当天的快照算（2/7），今天和以后按实时任务算。
+    var dayProgress: (done: Int, total: Int) {
+        if isPastDay, let snapshot {
+            return (snapshot.done, snapshot.planned)
+        }
+        return store.progress(on: viewDate)
+    }
+
+    var hideCompleted: Bool { store.settings.hideCompleted }
+
+    var visibleDayTasks: [TaskItem] {
+        hideCompleted ? dayTasks.filter { !$0.isDone } : dayTasks
+    }
+
+    var importantDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .important } }
+    var otherDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .other } }
+
+    var dayIsEmpty: Bool { dayTasks.isEmpty && snapshot == nil }
+    var dayAllDone: Bool { !dayTasks.isEmpty && dayTasks.allSatisfy(\.isDone) }
+
+    /// 过去那天的记录（快照）。今天和以后没有快照。
+    var snapshot: DaySnapshot? {
+        guard isPastDay else { return nil }
+        return store.snapshot(for: viewDate)
+    }
+
+    var hasRecord: Bool {
+        if isPastDay { return snapshot != nil }
+        return true
+    }
+
+    func projectName(for task: TaskItem) -> String? {
+        store.projectName(for: task.projectId)
+    }
+
+    var listBarText: String {
+        if visibleDayTasks.isEmpty { return "都做完了" }
+        if hideCompleted {
+            return "\(visibleDayTasks.count) 条没做完"
+        }
+        return "共 \(visibleDayTasks.count) 条 · 已完成 \(dayProgress.done)"
+    }
+
+    var hideButtonTitle: String {
+        hideCompleted ? "显示" : "隐藏"
+    }
+
+    // MARK: - 记录与项目
+
+    var recentDays: [DayKey] { store.recentDays(7) }
+
+    /// 记录页趋势对比用：再往前 7 天（从早到晚）。
+    var previousWeekDays: [DayKey] { Array(store.recentDays(14).prefix(7)) }
+
+    /// App 是从哪天开始用的：最早的一份快照，或最早那条任务的原始日期。
+    var startDay: DayKey? {
+        var candidates = store.snapshotDays()
+        if let earliest = store.state.tasks.map(\.originDate).min() {
+            candidates.append(earliest)
+        }
+        return candidates.min()
+    }
+
+    /// 看过去某天时，总结块的趋势对比对象：前一天做完几条；没记录就 nil。
+    func previousDayDone(for day: DayKey) -> Int? {
+        store.snapshot(for: day.adding(days: -1, calendar: store.calendar))?.done
+    }
+
+    func record(for day: DayKey) -> DaySnapshot? {
+        if day == today {
+            return nil
+        }
+        return store.snapshot(for: day)
+    }
+
+    func progress(for day: DayKey) -> (done: Int, total: Int)? {
+        if day == today {
+            let live = store.progress(on: day)
+            return live.total > 0 ? live : nil
+        }
+        guard let snapshot = store.snapshot(for: day) else { return nil }
+        return (snapshot.done, snapshot.planned)
+    }
+
+    var projects: [Project] { store.state.projects }
+
+    func tasks(projectId: String?) -> [TaskItem] { store.tasks(projectId: projectId) }
+
+    func progress(projectId: String?) -> (done: Int, total: Int) {
+        let list = tasks(projectId: projectId)
+        return (list.filter(\.isDone).count, list.count)
+    }
+
+    var inboxCount: Int { tasks(projectId: nil).count }
+
+    // MARK: - 写
+
+    /// 输入框回车。group 传 nil 就用输入框旁边选的那一档。
+    @discardableResult
+    func addTask(text: String, group: TaskGroup? = nil) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: viewDate) != nil else {
+            if let message = store.lastErrorMessage {
+                showToast(message, seconds: 3.4)
+            }
+            return false
+        }
+        return true
+    }
+
+    func toggle(_ task: TaskItem) {
+        store.toggleDone(task.id)
+        let progress = store.progress(on: viewDate)
+        if !task.isDone, progress.total > 0, progress.done == progress.total {
+            showToast("这天都做完了，可以收工")
+        }
+    }
+
+    func changeGroup(_ task: TaskItem) {
+        store.setGroup(task.id, to: task.group.toggled)
+    }
+
+    /// 改任务的项目；传 nil 收回收集箱。
+    func setProject(_ task: TaskItem, to projectId: String?) {
+        store.setProject(task.id, to: projectId)
+    }
+
+    /// 改任务标题；带 #项目名 会同步换项目。
+    @discardableResult
+    func updateText(_ task: TaskItem, text: String) -> Bool {
+        store.updateText(task.id, text: text, defaultGroup: task.group)
+    }
+
+    /// 拖动：挪到某组第几位；落到另一组就等于改重要性。
+    func move(_ id: String, to group: TaskGroup, at index: Int) {
+        store.moveTask(id, toGroup: group, at: index)
+    }
+
+    func isCollapsed(_ group: TaskGroup) -> Bool {
+        collapsedGroups.contains(group)
+    }
+
+    func toggleCollapse(_ group: TaskGroup) {
+        if collapsedGroups.contains(group) {
+            collapsedGroups.remove(group)
+        } else {
+            collapsedGroups.insert(group)
+        }
+    }
+
+    func toggleHideCompleted() {
+        store.setHideCompleted(!hideCompleted)
+    }
+
+    func delete(_ task: TaskItem) {
+        lastDeletedID = task.id
+        store.deleteTask(task.id)
+        showToast("删掉了「\(task.title)」", seconds: 6)
+    }
+
+    func undoDelete() {
+        guard let id = lastDeletedID else { return }
+        store.restoreTask(id)
+        lastDeletedID = nil
+        showToast("恢复了", seconds: 1.6)
+    }
+
+    var canUndoDelete: Bool { lastDeletedID != nil }
+
+    func updateSettings(_ mutate: (inout AppSettings) -> Void) {
+        store.updateSettings(mutate)
+    }
+
+    var settings: AppSettings { store.settings }
+
+    // MARK: - 轻提示
+
+    func showToast(_ message: String, seconds: Double = 2.4) {
+        toastToken += 1
+        let token = toastToken
+        toast = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.toastToken == token else { return }
+            self.toast = nil
+            if seconds >= 5 { self.lastDeletedID = nil }
+        }
+    }
+}

@@ -1,0 +1,41 @@
+import Foundation
+import DailyTaskKit
+
+enum ParserChecks {
+    static func run() throws {
+        let plain = try require(TaskTextParser.parse(line: "买牛奶"))
+        expectEqual(plain.title, "买牛奶")
+        expectEqual(plain.group, .other, "没说重要就归其他")
+        expectNil(plain.projectName, "没写 # 就没有项目")
+
+        let important = try require(TaskTextParser.parse(line: "- [重要] 周五前交报销 #日常"))
+        expectEqual(important.group, .important)
+        expectEqual(important.title, "周五前交报销", "项目名要从标题里拿掉")
+        expectEqual(important.projectName, "日常")
+
+        let checkbox = try require(TaskTextParser.parse(line: "- [ ] 回复王工的邮件"))
+        expectEqual(checkbox.title, "回复王工的邮件")
+
+        let numbered = try require(TaskTextParser.parse(line: "1. 整理桌面"))
+        expectEqual(numbered.title, "整理桌面")
+
+        let fullWidth = try require(TaskTextParser.parse(line: "【重要】确认场地"))
+        expectEqual(fullWidth.group, .important)
+        expectEqual(fullWidth.title, "确认场地")
+
+        let defaultGroup = try require(TaskTextParser.parse(line: "写周报", defaultGroup: .important))
+        expectEqual(defaultGroup.group, .important, "没写 [重要] 时用外面选的分组")
+
+        // 看不懂的行要能识别出来，交给 rejected/。
+        expectNil(TaskTextParser.parse(line: ""), "空行不是任务")
+        expectNil(TaskTextParser.parse(line: "   "), "空白行不是任务")
+        expectNil(TaskTextParser.parse(line: "# 2026-12-01 周一 · 完成 3/8"), "标题行不是任务")
+        expectNil(TaskTextParser.parse(line: "---"), "分隔线不是任务")
+        expectNil(TaskTextParser.parse(line: "- [ ]"), "只有勾选框不是任务")
+        expectNil(TaskTextParser.parse(line: "- #日常"), "只有项目名不是任务")
+
+        let idPattern = try NSRegularExpression(pattern: "^t_[0-9]{8}_[0-9a-f]{4}$")
+        let id = TaskID.make(on: Fixtures.day("2026-12-01"))
+        expect(idPattern.firstMatch(in: id, range: NSRange(location: 0, length: id.utf16.count)) != nil, "编号格式应为 t_20261201_7f3a，实际 \(id)")
+    }
+}

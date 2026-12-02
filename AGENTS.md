@@ -1,0 +1,75 @@
+# 每日清单（Daily Task）：项目执行入口
+
+macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，同步到坚果云 WebDAV，供本机 App 和另一台机器上的 agent 共同读写。
+
+## 开始条件
+
+动手前先读覆盖本轮范围的 `PRD.html`（同目录）。PRD 缺失或核心验收不清时，先把需求补进 PRD；已有明确内容直接引用，不重复编写。
+
+架构与数据格式以 `ARCHITECTURE.md` 为准。要偏离已定架构（数据格式、同步策略、agent 协议）时，先在对话里说清楚并更新该文档，不要悄悄改。
+
+## 按任务读取
+
+- 实现、修复、验证、交付：读 `docs/TESTING.md`（本项目测试门槛就在这一份，另有 AGENTS 的执行约定）。
+- 界面、交互、文案、动效、Visual 审查：读 `docs/FRONTEND.md`；`design.md` 尚未生成（见 FRONTEND「设计文件」一节），不要当成已存在去引用。
+- 数据、同步、agent 文件协议：读 `ARCHITECTURE.md` 对应章节，别凭印象猜字段名。
+
+## PRD 与阅读偏好
+
+本项目用户有 ADHD，持续遵守：结论先行、短句子、一条一行、少术语、不用英文缩写堆砌。PRD 用 Basecoat 阅读外壳，保持安静简洁；原型风格独立，在 PRD 里用 iframe 隔离。
+
+维护文档时不要把首版范围、关键验收、待决问题塞进折叠区深处；默认展开的部分要能独立看懂。
+
+## 项目事实
+
+- 本地目录：`/Users/mac_jin/Documents/Side Project/Daily-Task`。
+- 平台：macOS，原生 SwiftUI。三个 target：菜单栏 App、WidgetKit 小组件、共享库。
+- 数据归属：本机 App Group 容器为唯一真源；坚果云 WebDAV 是镜像与 agent 交换区。
+- 不面向 App Store，自签名分发，只给用户自己用。
+- 本机只有 Command Line Tools，**没有 Xcode**。工程现在用 Swift Package 组织（见 `ARCHITECTURE.md`「工程与构建」），还没有 `.xcodeproj`、没有小组件 target。
+
+## 首版范围与开发计划
+
+范围共 7 项，全部见 `PRD.html` 的「本次做什么」；验收 R1–R13 在「验收」一节。开发按下面 4 个切片推进，一片跑通再下一片：
+
+| 切片 | 做什么 | 完成条件 |
+|---|---|---|
+| 1 | 共享库 + 本地数据 + 顺延 + 清单界面 + 隐藏已完成 | R1–R3、R7、R13 走通，数据能落盘并在重启后还在 |
+| 2 | 项目视图 + 晚间提醒 + 日期切换 | R4–R5、R11–R12 走通 |
+| 3 | 坚果云 WebDAV 同步 + agent 读与写 | R8–R10 在真实坚果云目录上跑通，断网可用、恢复后补传 |
+| 4 | 桌面小组件（**暂缓**：等 Xcode，用户已确认先只做菜单栏） | R6 走通，含重启 Mac 后状态与勾选 |
+
+关键风险：网盘限流与请求频率、小组件刷新节流、App 与小组件同时写同一份数据的并发。这三处必须按真实环境测，模拟通过不算数。
+
+## 运行与检查
+
+下面的命令都在 2026-12-01 本机跑通过。
+
+- 构建：`swift build`。打成能双击的 App：`scripts/build-app.sh`，产物 `.build/DailyTask.app`。
+- 单元校验：`scripts/test.sh`（等于 `swift run DailyTaskChecks`）。本机没有 XCTest，所以用包内自带的校验程序；全部通过退出码 0，有失败打印位置。
+- 界面自查（这台机器没有截图权限）：`scripts/render-previews.sh`，图片出在 `docs/screens/rendered/`。
+- 装到本机：`scripts/install.sh`，复制到 `~/Applications` 再打开。要用户明确说装才跑。
+- 重置本地数据：`scripts/reset-data.sh`，把数据目录整体挪到旁边留备份。
+- 数据在哪：`./.build/debug/DailyTask --print-paths`。现在落在 App Group 容器 `~/Library/Group Containers/group.local.dailytask/`。
+- 确认菜单栏图标真的建出来了：`./.build/debug/DailyTask --status-check`。
+- 排查时想跳过系统通知授权：启动前设 `DAILYTASK_NO_REMINDERS=1`。
+- 配坚果云：打开 App → 设置 → 坚果云同步，填账号、目录、应用密码（坚果云后台「安全选项」里生成）。密码只进钥匙串。
+- 同一个数据目录只能开一份：再开会自动退出，并把已开那份的清单窗口叫出来。自检要并存多份时，启动前设 `DAILYTASK_ALLOW_MULTIPLE=1`。
+
+还缺的（等 Xcode）：真正的 Xcode 工程、小组件 target、签名团队、`xcodebuild test`。
+
+## 审查与发布
+
+- 每个切片完成后，另起一轮方案、文案、交互与代码审查，对照 PRD 验收和 `docs/TESTING.md` 的覆盖记录。
+- 关键验收没验证或失败时，不标"可发布"。
+- 不发布到 App Store，不做自动更新。构建产物装到用户本机即可；合并与安装都以用户当时的明确指令为准。
+
+## 维护
+
+需求归 `PRD.html`，架构与数据格式归 `ARCHITECTURE.md`，视觉参数归 `design.md`（待生成），前端实施规则归 `docs/FRONTEND.md`，验证门槛归 `docs/TESTING.md`。本文件只保留入口和项目例外，不复制正文。
+
+## DSH 事项记录
+
+项目 ID：`daily-tasks`；项目名称：每日清单。
+
+需要用户决定、补充信息、处理阻塞或验收时，读共享 skill：`/Users/mac_jin/Documents/项目管理/skills/dsh-record/SKILL.md`，用 `daily-tasks:<事项>` 作稳定 ref。工作台只记录，状态变化不构成执行授权；用户手动安排后续。
