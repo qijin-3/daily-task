@@ -14,29 +14,33 @@ enum MarkdownChecks {
     private static func todayDocument() {
         let done = Fixtures.task("回邮件给张总", on: "2026-12-01", group: .important, status: .done, doneAt: Fixtures.date("2026-12-01"))
         let carried = Fixtures.task("交报销单", on: "2026-12-01", group: .important, carried: 2, projectId: "p_daily", id: "t_20261201_0002")
-        let plain = Fixtures.task("买牛奶", on: "2026-12-01", group: .other, id: "t_20261201_0003")
+        let plain = Fixtures.task("买牛奶", on: "2026-12-01", group: .normal, id: "t_20261201_0003")
+        let watching = Fixtures.task("看看新框架", on: "2026-12-01", group: .watching, id: "t_20261201_0005")
         let deleted = Fixtures.task("不做了", on: "2026-12-01", status: .deleted, id: "t_20261201_0004")
         let tomorrow = Fixtures.task("明天的事", on: "2026-12-02", id: "t_20261202_0001")
 
         let text = MarkdownRenderer.todayDocument(
             day: Fixtures.day("2026-12-01"),
-            tasks: [done, carried, plain, deleted, tomorrow],
+            tasks: [done, carried, plain, watching, deleted, tomorrow],
             projectNames: ["p_daily": "日常"]
         )
 
-        expect(text.contains("# 2026-12-01 周二 · 完成 1/3"), "today.md 标题要带完成数，实际：\(text.prefix(60))")
+        expect(text.contains("# 2026-12-01 周二 · 完成 1/4"), "today.md 标题要带完成数，实际：\(text.prefix(60))")
         expect(text.contains("## 重要"), "要分组")
-        expect(text.contains("## 其他"))
+        expect(text.contains("## 正常"))
+        expect(text.contains("## 关注"), "关注也要有分组")
         expect(text.contains("- [x] 回邮件给张总"), "做完的用 [x]")
         expect(text.contains("- [ ] 交报销单 #日常 顺延 2 天"), "项目名和顺延天数要写出来")
         expect(text.contains("- [ ] 买牛奶"))
         expectFalse(text.contains("不做了"), "删掉的不该出现在 today.md")
         expectFalse(text.contains("明天的事"), "别的日子的任务不该混进来")
 
-        // 重要组排在前面。
+        // 顺序：重要 → 正常 → 关注。
         let importantIndex = text.range(of: "## 重要")?.lowerBound
-        let otherIndex = text.range(of: "## 其他")?.lowerBound
-        expect(importantIndex != nil && otherIndex != nil && importantIndex! < otherIndex!, "重要组要排在前面")
+        let normalIndex = text.range(of: "## 正常")?.lowerBound
+        let watchingIndex = text.range(of: "## 关注")?.lowerBound
+        expect(importantIndex != nil && normalIndex != nil && watchingIndex != nil
+            && importantIndex! < normalIndex! && normalIndex! < watchingIndex!, "分组要按重要、正常、关注排")
     }
 
     private static func emptyTodayDocument() {
@@ -58,7 +62,7 @@ enum MarkdownChecks {
                 .init(taskId: "a", title: "回邮件", group: .important, result: .done),
                 .init(taskId: "b", title: "交报销单", group: .important, projectId: "p_daily", result: .carried,
                       carriedTo: Fixtures.day("2026-12-02"), carriedDays: 3),
-                .init(taskId: "c", title: "不做了", group: .other, result: .deleted),
+                .init(taskId: "c", title: "不做了", group: .normal, result: .deleted),
             ],
             estimated: true
         )

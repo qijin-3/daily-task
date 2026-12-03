@@ -15,10 +15,11 @@ final class AppModel: ObservableObject {
     /// 正在看哪一天。
     @Published var viewDate: DayKey
     @Published var isCalendarOpen = false
-    /// 输入框旁边选的分组，默认「其他」。
-    @Published var selectedGroup: TaskGroup = .other
+    /// 输入框旁边选的分组，默认「正常」。
+    @Published var selectedGroup: TaskGroup = .normal
     /// 哪些分组被收起来了（只影响显示，不动数据）。
-    @Published var collapsedGroups: Set<TaskGroup> = []
+    /// 「关注」默认收起；重要和正常展开。
+    @Published var collapsedGroups: Set<TaskGroup> = [.watching]
     /// 一次性轻提示。
     @Published private(set) var toast: String?
     /// 刚删掉的那条，用于撤销。
@@ -94,7 +95,8 @@ final class AppModel: ObservableObject {
     }
 
     var importantDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .important } }
-    var otherDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .other } }
+    var normalDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .normal } }
+    var watchingDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group == .watching } }
 
     var dayIsEmpty: Bool { dayTasks.isEmpty && snapshot == nil }
     var dayAllDone: Bool { !dayTasks.isEmpty && dayTasks.allSatisfy(\.isDone) }
@@ -198,8 +200,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func changeGroup(_ task: TaskItem) {
-        store.setGroup(task.id, to: task.group.toggled)
+    func setGroup(_ task: TaskItem, to group: TaskGroup) {
+        store.setGroup(task.id, to: group)
     }
 
     /// 改任务的项目；传 nil 收回收集箱。
@@ -207,7 +209,12 @@ final class AppModel: ObservableObject {
         store.setProject(task.id, to: projectId)
     }
 
-    /// 改任务标题；带 #项目名 会同步换项目。
+    /// 项目页新建项目；名字空或已存在就用已有的。
+    func createProject(named name: String) -> String? {
+        store.addProject(named: name)?.id
+    }
+
+    /// 改任务标题（项目在清单里点标签换）。
     @discardableResult
     func updateText(_ task: TaskItem, text: String) -> Bool {
         store.updateText(task.id, text: text, defaultGroup: task.group)

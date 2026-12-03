@@ -2,20 +2,50 @@ import Foundation
 
 // MARK: - 枚举
 
-/// 只有两档：重要、其他。
+/// 三档：重要、正常、关注。关注默认收起。
 public enum TaskGroup: String, Codable, CaseIterable, Sendable {
     case important
-    case other
+    case normal
+    case watching
 
     public var displayName: String {
         switch self {
         case .important: return "重要"
-        case .other: return "其他"
+        case .normal: return "正常"
+        case .watching: return "关注"
         }
     }
 
-    public var toggled: TaskGroup {
-        self == .important ? .other : .important
+    /// 清单里的先后顺序：重要的放最上面，关注的垫底。
+    public var sortOrder: Int {
+        switch self {
+        case .important: return 0
+        case .normal: return 1
+        case .watching: return 2
+        }
+    }
+
+    /// 输入框旁边点一下切到下一档：重要 → 正常 → 关注 → 重要。
+    public var next: TaskGroup {
+        switch self {
+        case .important: return .normal
+        case .normal: return .watching
+        case .watching: return .important
+        }
+    }
+
+    /// 「关注」默认收起，眼不见心不烦。
+    public var isCollapsedByDefault: Bool { self == .watching }
+
+    /// 旧数据里是 `other`，读进来按「正常」处理。
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "important": self = .important
+        case "normal", "other": self = .normal
+        case "watching": self = .watching
+        default: self = .normal
+        }
     }
 }
 

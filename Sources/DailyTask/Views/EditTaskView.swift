@@ -1,7 +1,7 @@
 import SwiftUI
 import DailyTaskKit
 
-/// 编辑任务的弹窗内容：改标题，带 #项目名 会同步换项目。
+/// 编辑任务的弹窗内容：改标题。项目在清单里点标签换。
 struct EditTaskView: View {
     @ObservedObject var model: AppModel
     let task: TaskItem
@@ -41,7 +41,7 @@ struct EditTaskView: View {
                 .focused($focused)
                 .onSubmit(save)
 
-            Text("带 #项目名 会挂到对应项目。")
+            Text("换项目：在清单里点任务上的项目标签。")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)
 

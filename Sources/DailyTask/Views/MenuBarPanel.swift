@@ -93,7 +93,12 @@ struct MenuBarPanel: View {
             AutoSizedScroll {
                 VStack(spacing: 0) {
                     groupSection(for: .important, tasks: model.importantDayTasks)
-                    groupSection(for: .other, tasks: model.otherDayTasks)
+                    if !model.normalDayTasks.isEmpty {
+                        groupSection(for: .normal, tasks: model.normalDayTasks)
+                    }
+                    if !model.watchingDayTasks.isEmpty {
+                        groupSection(for: .watching, tasks: model.watchingDayTasks)
+                    }
                 }
                 .padding(.horizontal, Metrics.listInset)
                 .padding(.bottom, 6)
@@ -168,20 +173,16 @@ struct MenuBarPanel: View {
                     TaskRowView(
                         task: task,
                         projectName: model.projectName(for: task),
+                        projects: model.projects,
                         onToggle: { model.toggle(task) },
-                        onChangeGroup: { model.changeGroup(task) },
+                        onSetGroup: { model.setGroup(task, to: $0) },
+                        onPickProject: { model.setProject(task, to: $0) },
                         onDelete: { model.delete(task) },
                         onOpenProject: task.projectId.map { projectId in
                             { self.openProject(projectId) }
                         },
                         onEdit: { self.edit(task) }
                     )
-                    .draggable(task.id) {
-                        Text(task.title)
-                            .font(.system(size: 12))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                    }
                     .dropDestination(for: String.self) { items, location in
                         guard let id = items.first else { return false }
                         let after = location.y > 16

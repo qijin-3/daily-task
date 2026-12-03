@@ -18,7 +18,7 @@ public enum MarkdownRenderer {
         lines.append("# \(day.rawValue) \(day.weekdayTitle) · 完成 \(done)/\(visible.count)")
         lines.append("")
 
-        for group in [TaskGroup.important, TaskGroup.other] {
+        for group in TaskGroup.allCases {
             let list = visible
                 .filter { $0.group == group }
                 .sorted(by: sortRule)
@@ -131,7 +131,7 @@ public enum MarkdownRenderer {
         - `tasks[]`：
           - `id`：固定编号，不会变，指代某一条用它。
           - `title`：标题。
-          - `group`：`important` 或 `other`。
+          - `group`：`important`、`normal` 或 `watching`（旧数据里的 `other` 按 `normal` 读）。
           - `projectId`：可空，空表示收集箱。
           - `date`：任务当前所在的那一天；顺延时改这个字段。
           - `originDate`：第一次出现的那一天。
@@ -151,7 +151,7 @@ public enum MarkdownRenderer {
         - 回复王工的邮件
         ```
 
-        - `[重要]` 可选，缺省归「其他」。
+        - `[重要]` / `[关注]` 可选，缺省归「正常」。
         - `#项目名` 可选，项目不存在就自动建。
         - 其余是标题。
 

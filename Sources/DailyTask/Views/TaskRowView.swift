@@ -8,10 +8,12 @@ import DailyTaskKit
 struct TaskRowView: View {
     let task: TaskItem
     let projectName: String?
+    let projects: [Project]
     let onToggle: () -> Void
-    let onChangeGroup: () -> Void
+    let onSetGroup: (TaskGroup) -> Void
+    let onPickProject: (String?) -> Void
     let onDelete: () -> Void
-    /// 点项目 tag 时打开对应项目；nil 时 tag 不可点（纯展示）。
+    /// 点项目 tag 里的「打开项目」；nil 时不显示这一项。
     var onOpenProject: (() -> Void)? = nil
     /// 右键菜单里的「编辑…」；nil 不显示这一项。
     var onEdit: (() -> Void)? = nil
@@ -20,13 +22,16 @@ struct TaskRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
+            // 圆圈单独一个按钮，点击范围放大，避免点不中。
             Button(action: onToggle) {
                 CircleCheck(isDone: task.isDone, isHovering: hovering)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.top, 1)
             .help(task.isDone ? "取消完成" : "标记完成")
 
+            // 只有这一块可以拖；整行可拖会把圆圈和 tag 的点击吃掉。
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
                     .font(Typo.rowTitle)
@@ -40,12 +45,31 @@ struct TaskRowView: View {
                         .lineLimit(1)
                 }
             }
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .draggable(task.id) {
+                Text(task.title)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            }
 
             if let projectName {
-                ProjectTag(name: projectName, onOpen: onOpenProject)
-                    .padding(.top, 1)
+                ProjectTagMenu(
+                    name: projectName,
+                    projects: projects,
+                    onPick: onPickProject,
+                    onOpen: onOpenProject
+                )
+                .padding(.top, 1)
+            } else if hovering {
+                ProjectTagMenu(
+                    name: nil,
+                    projects: projects,
+                    onPick: onPickProject,
+                    onOpen: nil
+                )
+                .padding(.top, 1)
             }
         }
         .padding(.vertical, 11)
@@ -55,42 +79,90 @@ struct TaskRowView: View {
             if let onEdit {
                 Button("编辑…") { onEdit() }
             }
-            Button(task.group == .important ? "换到「其他」" : "换到「重要」") { onChangeGroup() }
+            Picker("重要性", selection: Binding(
+                get: { task.group },
+                set: { onSetGroup($0) }
+            )) {
+                ForEach(TaskGroup.allCases, id: \.self) { group in
+                    Text(group.displayName).tag(group)
+                }
+            }
+            if !projects.isEmpty {
+                Picker("移到项目", selection: Binding(
+                    get: { task.projectId ?? "" },
+                    set: { onPickProject($0.isEmpty ? nil : $0) }
+                )) {
+                    Text("收集箱").tag("")
+                    ForEach(projects, id: \.id) { project in
+                        Text(project.name).tag(project.id)
+                    }
+                }
+            }
             Divider()
             Button("删除", role: .destructive) { onDelete() }
         }
     }
 }
 
-/// 项目小 tag：描边小胶囊，点了跳到那个项目。
-struct ProjectTag: View {
-    let name: String
+/// 项目 tag：点开选项目，不再靠标题里打 #。
+struct ProjectTagMenu: View {
+    let name: String?
+    let projects: [Project]
+    let onPick: (String?) -> Void
     var onOpen: (() -> Void)? = nil
 
     @State private var hovering = false
 
     var body: some View {
-        Button {
-            onOpen?()
+        Menu {
+            if let name, let onOpen {
+                Button("打开「\(name)」") { onOpen() }
+                Divider()
+            }
+            Button("收集箱") { onPick(nil) }
+            ForEach(projects, id: \.id) { project in
+                Button(project.name) { onPick(project.id) }
+            }
         } label: {
-            Text("#\(name)")
-                .font(.system(size: 10.5))
-                .foregroundStyle(hovering && onOpen != nil ? Palette.ink : Palette.secondary)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(hovering && onOpen != nil ? Palette.hover : Color.clear)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .strokeBorder(Palette.hairline, lineWidth: 1)
-                        )
-                )
+            HStack(spacing: 3) {
+                Text(name.map { "#\($0)" } ?? "＋项目")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(name == nil ? Palette.tertiary : Palette.secondary)
+                Icon(icon: .caretDown, size: 7, color: Palette.tertiary)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(hovering ? Palette.hover : Color.clear)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Palette.hairline, lineWidth: 1)
+                    )
+            )
         }
-        .buttonStyle(.plain)
-        .disabled(onOpen == nil)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
         .onHover { hovering = $0 }
-        .help(onOpen != nil ? "打开项目「\(name)」" : "项目：\(name)")
+        .help(name == nil ? "选一个项目" : "点一下换项目")
+    }
+}
+
+/// 只读的项目小 tag（过去那天的记录用）。
+struct ProjectTag: View {
+    let name: String
+
+    var body: some View {
+        Text("#\(name)")
+            .font(.system(size: 10.5))
+            .foregroundStyle(Palette.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Palette.hairline, lineWidth: 1)
+            )
     }
 }
 

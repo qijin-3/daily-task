@@ -45,7 +45,7 @@ enum StoreChecks {
         let store = makeStore("2026-12-01", storage: storage)
         let task = try require(store.addTask(text: "买牛奶"), "加一条任务")
         expectEqual(task.title, "买牛奶")
-        expectEqual(task.group, .other, "默认归其他")
+        expectEqual(task.group, .normal, "默认归正常")
         expectEqual(task.date, Fixtures.day("2026-12-01"))
 
         let restarted = makeStore("2026-12-01", storage: storage)
@@ -213,7 +213,7 @@ enum StoreChecks {
 
     private static func importantPrefixWins() throws {
         let store = makeStore("2026-12-01")
-        let task = try require(store.addTask(text: "[重要] 交报销单", defaultGroup: .other))
+        let task = try require(store.addTask(text: "[重要] 交报销单", defaultGroup: .normal))
         expectEqual(task.group, .important)
     }
 
@@ -290,7 +290,7 @@ enum StoreChecks {
         expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["一", "二", "三"], "新任务排末尾")
 
         // 把「三」拖到最前面。
-        store.moveTask(c.id, toGroup: .other, at: 0)
+        store.moveTask(c.id, toGroup: .normal, at: 0)
         expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["三", "一", "二"], "拖动后排到最前")
 
         // 重启后顺序还在。
@@ -301,7 +301,7 @@ enum StoreChecks {
         restarted.moveTask(a.id, toGroup: .important, at: 0)
         let important = restarted.tasks(on: Fixtures.day("2026-12-01")).filter { $0.group == .important }
         expectEqual(important.map(\.title), ["一"], "拖进重要组")
-        let other = restarted.tasks(on: Fixtures.day("2026-12-01")).filter { $0.group == .other }
+        let other = restarted.tasks(on: Fixtures.day("2026-12-01")).filter { $0.group == .normal }
         expectEqual(other.map(\.title), ["三", "二"], "原组剩下两条")
         _ = b
     }

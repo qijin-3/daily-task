@@ -85,6 +85,25 @@ enum PreviewRenderer {
             to: directory
         )
 
+        let (detailModel, temp13) = try seededModel()
+        try render(
+            VStack(alignment: .leading, spacing: 0) {
+                ProjectDetailScreen(
+                    model: detailModel,
+                    projectId: nil,
+                    title: "收集箱",
+                    onBack: {}
+                )
+            }
+            .padding(20)
+            .frame(width: 560, alignment: .topLeading)
+            .background(Palette.paper),
+            name: "13-project-detail",
+            height: 460,
+            width: 560,
+            to: directory
+        )
+
         let (recordsModel, temp11) = try seededModel()
         let recordsState = MainWindowState()
         recordsState.tab = .records
@@ -107,7 +126,7 @@ enum PreviewRenderer {
             to: directory
         )
 
-        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12] {
+        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13] {
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -130,13 +149,14 @@ enum PreviewRenderer {
         }
         _ = yesterday.addTask(text: "交报销单 #日常", defaultGroup: .important)
         _ = yesterday.addTask(text: "确认周五的场地 #活动", defaultGroup: .important)
-        _ = yesterday.addTask(text: "买牛奶", defaultGroup: .other)
+        _ = yesterday.addTask(text: "买牛奶", defaultGroup: .normal)
         if let milk = yesterday.state.tasks.last(where: { $0.title == "买牛奶" }) {
             yesterday.toggleDone(milk.id)
         }
-        _ = yesterday.addTask(text: "看那篇文章 #学习", defaultGroup: .other)
-        _ = yesterday.addTask(text: "整理桌面照片", defaultGroup: .other)
-        _ = yesterday.addTask(text: "把旅行清单发群里", defaultGroup: .other, source: .agent)
+        _ = yesterday.addTask(text: "看那篇文章 #学习", defaultGroup: .normal)
+        _ = yesterday.addTask(text: "整理桌面照片", defaultGroup: .normal)
+        _ = yesterday.addTask(text: "把旅行清单发群里", defaultGroup: .normal, source: .agent)
+        _ = yesterday.addTask(text: "看看新框架", defaultGroup: .watching)
 
         // 跨一天：没做完的顺延，界面上能看到「顺延 1 天」，昨天也会落一份快照。
         let today = TaskStore(

@@ -20,11 +20,11 @@ public struct ParsedTaskLine: Equatable, Sendable {
 /// - 回复王工的邮件
 /// ```
 ///
-/// - `[重要]` 可选，缺省归「其他」。
+/// - `[重要]` / `[关注]` 可选，缺省归「正常」。
 /// - `#项目名` 可选，项目不存在就自动建。
 /// - 其余是标题。
 public enum TaskTextParser {
-    public static func parse(line rawLine: String, defaultGroup: TaskGroup = .other) -> ParsedTaskLine? {
+    public static func parse(line rawLine: String, defaultGroup: TaskGroup = .normal) -> ParsedTaskLine? {
         var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty else { return nil }
 
@@ -44,6 +44,12 @@ public enum TaskTextParser {
         } else if line.hasPrefix("【重要】") {
             group = .important
             line = String(line.dropFirst("【重要】".count)).trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("[关注]") {
+            group = .watching
+            line = String(line.dropFirst("[关注]".count)).trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("【关注】") {
+            group = .watching
+            line = String(line.dropFirst("【关注】".count)).trimmingCharacters(in: .whitespaces)
         }
 
         // 勾选标记不算内容（agent 可能照抄 today.md 的格式）。

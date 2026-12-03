@@ -34,7 +34,7 @@ enum Fixtures {
     static func task(
         _ title: String,
         on day: String,
-        group: TaskGroup = .other,
+        group: TaskGroup = .normal,
         status: TaskStatus = .open,
         carried: Int = 0,
         projectId: String? = nil,

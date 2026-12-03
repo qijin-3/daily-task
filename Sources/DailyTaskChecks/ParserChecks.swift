@@ -3,9 +3,10 @@ import DailyTaskKit
 
 enum ParserChecks {
     static func run() throws {
+        try watchingGroup()
         let plain = try require(TaskTextParser.parse(line: "买牛奶"))
         expectEqual(plain.title, "买牛奶")
-        expectEqual(plain.group, .other, "没说重要就归其他")
+        expectEqual(plain.group, .normal, "没选重要性就归正常")
         expectNil(plain.projectName, "没写 # 就没有项目")
 
         let important = try require(TaskTextParser.parse(line: "- [重要] 周五前交报销 #日常"))
@@ -37,5 +38,21 @@ enum ParserChecks {
         let idPattern = try NSRegularExpression(pattern: "^t_[0-9]{8}_[0-9a-f]{4}$")
         let id = TaskID.make(on: Fixtures.day("2026-12-01"))
         expect(idPattern.firstMatch(in: id, range: NSRange(location: 0, length: id.utf16.count)) != nil, "编号格式应为 t_20261201_7f3a，实际 \(id)")
+    }
+
+    private static func watchingGroup() throws {
+        let watched = try require(TaskTextParser.parse(line: "[关注] 学 Swift"))
+        expectEqual(watched.group, .watching, "[关注] 归关注")
+        expectEqual(watched.title, "学 Swift")
+
+        let fullWidth = try require(TaskTextParser.parse(line: "【关注】看看新框架"))
+        expectEqual(fullWidth.group, .watching)
+
+        expectEqual(TaskGroup.important.next, .normal)
+        expectEqual(TaskGroup.normal.next, .watching)
+        expectEqual(TaskGroup.watching.next, .important, "关注之后绕回重要")
+
+        let legacy = try JSONCoding.decode(TaskGroup.self, from: Data("\"other\"".utf8))
+        expectEqual(legacy, .normal, "旧数据 other 按正常读")
     }
 }

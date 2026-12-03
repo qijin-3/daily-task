@@ -60,7 +60,7 @@ struct GroupHeaderView: View {
         } label: {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(group == .important ? Palette.accent : Palette.tertiary)
+                    .fill(dotColor)
                     .frame(width: Metrics.dot, height: Metrics.dot)
                 Text(group.displayName)
                     .font(Typo.groupLabel)
@@ -80,6 +80,14 @@ struct GroupHeaderView: View {
         }
         .buttonStyle(.plain)
         .help(isCollapsed ? "展开「\(group.displayName)」" : "收起「\(group.displayName)」")
+    }
+
+    private var dotColor: Color {
+        switch group {
+        case .important: return Palette.accent
+        case .normal: return Palette.secondary
+        case .watching: return Palette.tertiary
+        }
     }
 }
 
@@ -141,33 +149,54 @@ struct EmptyStateView: View {
     }
 }
 
-/// 底部输入框左边的分组开关：不激活 = 其他，按下 = 重要。
+/// 底部输入框左边的分组开关：点一下切换 重要 → 正常 → 关注。
 struct GroupToggle: View {
     @Binding var selected: TaskGroup
 
     var body: some View {
         Button {
-            selected = selected.toggled
+            selected = selected.next
         } label: {
-            Text(selected.displayName)
-                .font(.system(size: 12, weight: selected == .important ? .semibold : .regular))
-                .foregroundStyle(selected == .important ? Palette.accent : Palette.tertiary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(selected == .important ? Palette.accentTint : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(
-                            selected == .important ? Palette.accent.opacity(0.45) : Palette.hairline,
-                            lineWidth: 1
-                        )
-                )
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: Metrics.dot, height: Metrics.dot)
+                Text(selected.displayName)
+                    .font(.system(size: 12, weight: selected == .important ? .semibold : .regular))
+                    .foregroundStyle(textColor)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7)
+                    .fill(selected == .important ? Palette.accentTint : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(
+                        selected == .important ? Palette.accent.opacity(0.45) : Palette.hairline,
+                        lineWidth: 1
+                    )
+            )
         }
         .buttonStyle(.plain)
-        .help(selected == .important ? "当前加进「重要」，点一下改回「其他」" : "当前加进「其他」，点一下改成「重要」")
-        .accessibilityLabel("分组：\(selected.displayName)")
+        .help("点一下切换：重要 → 正常 → 关注")
+        .accessibilityLabel("重要性：\(selected.displayName)。点一下切到下一档")
+    }
+
+    private var dotColor: Color {
+        switch selected {
+        case .important: return Palette.accent
+        case .normal: return Palette.secondary
+        case .watching: return Palette.tertiary
+        }
+    }
+
+    private var textColor: Color {
+        switch selected {
+        case .important: return Palette.accent
+        case .normal: return Palette.secondary
+        case .watching: return Palette.tertiary
+        }
     }
 }

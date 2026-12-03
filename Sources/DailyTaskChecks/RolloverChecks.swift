@@ -188,7 +188,7 @@ enum RolloverChecks {
     }
 
     private static func importantGroupFirst() {
-        let other = Fixtures.task("买牛奶", on: "2026-12-01", group: .other)
+        let other = Fixtures.task("买牛奶", on: "2026-12-01", group: .normal)
         let important = Fixtures.task("交报销单", on: "2026-12-01", group: .important, id: "t_20261201_0002")
         let snapshot = SnapshotBuilder.snapshot(
             day: Fixtures.day("2026-12-01"),

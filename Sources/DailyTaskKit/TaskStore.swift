@@ -152,7 +152,7 @@ public final class TaskStore: ObservableObject {
     @discardableResult
     public func addTask(
         text: String,
-        defaultGroup: TaskGroup = .other,
+        defaultGroup: TaskGroup = .normal,
         date: DayKey? = nil,
         source: TaskSource = .me
     ) -> Task? {

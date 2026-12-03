@@ -7,6 +7,9 @@ struct ProjectScreen: View {
     @ObservedObject private var windowState = WindowManager.shared.mainState
     @State private var openedProjectId: String?
     @State private var showingInbox = false
+    @State private var creatingProject = false
+    @State private var newProjectName = ""
+    @FocusState private var newProjectFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -42,8 +45,36 @@ struct ProjectScreen: View {
 
     private var listContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if model.projects.isEmpty && model.inboxCount == 0 {
-                Text("还没有项目。在菜单栏输入时带上 #项目名，就会自动建一个。")
+            HStack {
+                Spacer()
+                Button(creatingProject ? "取消" : "＋ 新建项目") {
+                    creatingProject.toggle()
+                    newProjectName = ""
+                    if creatingProject {
+                        DispatchQueue.main.async { newProjectFocused = true }
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Palette.accent)
+            }
+
+            if creatingProject {
+                HStack(spacing: 8) {
+                    TextField("项目名，比如「日常」", text: $newProjectName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 13))
+                        .focused($newProjectFocused)
+                        .onSubmit(createProject)
+                    Button("创建", action: createProject)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(Palette.accent)
+                }
+            }
+
+            if model.projects.isEmpty && model.inboxCount == 0 && !creatingProject {
+                Text("还没有项目。点右上角「＋ 新建项目」，或者在任务上点 tag 选一个。")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
             }
@@ -55,6 +86,16 @@ struct ProjectScreen: View {
             if model.inboxCount > 0 {
                 projectRow(id: nil, name: "收集箱")
             }
+        }
+    }
+
+    private func createProject() {
+        let name = newProjectName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        if let id = model.createProject(named: name) {
+            newProjectName = ""
+            creatingProject = false
+            openedProjectId = id
         }
     }
 
@@ -158,67 +199,55 @@ struct ProjectDetailScreen: View {
                     .foregroundStyle(Palette.tertiary)
                     .padding(.top, 6)
             } else {
-                ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
-                    // 详情里每行都是同一个项目，不再重复显示 tag。
-                    ProjectTaskRow(task: task)
-                        .contextMenu {
-                            Button("编辑…") { WindowManager.shared.showEdit(task: task) }
-                            Divider()
-                            // 改项目：挪去别的项目，或收回收集箱。
-                            ForEach(model.projects, id: \.id) { project in
-                                if project.id != task.projectId {
-                                    Button("移到「\(project.name)」") {
-                                        model.setProject(task, to: project.id)
+                ForEach(TaskGroup.allCases, id: \.self) { group in
+                    let groupTasks = tasks.filter { $0.group == group }
+                    if !groupTasks.isEmpty {
+                        GroupHeaderView(
+                            group: group,
+                            count: groupTasks.count,
+                            isCollapsed: model.isCollapsed(group),
+                            onToggle: { model.toggleCollapse(group) }
+                        )
+                        if !model.isCollapsed(group) {
+                            ForEach(Array(groupTasks.enumerated()), id: \.element.id) { index, task in
+                                // 详情里每行都是同一个项目，不再重复显示 tag。
+                                ProjectTaskRow(
+                                    task: task,
+                                    onToggle: { model.toggle(task) },
+                                    onSetGroup: { model.setGroup(task, to: $0) }
+                                )
+                                .contextMenu {
+                                    Button("编辑…") { WindowManager.shared.showEdit(task: task) }
+                                    Picker("重要性", selection: Binding(
+                                        get: { task.group },
+                                        set: { model.setGroup(task, to: $0) }
+                                    )) {
+                                        ForEach(TaskGroup.allCases, id: \.self) { group in
+                                            Text(group.displayName).tag(group)
+                                        }
+                                    }
+                                    Divider()
+                                    // 改项目：挪去别的项目，或收回收集箱。
+                                    ForEach(model.projects, id: \.id) { project in
+                                        if project.id != task.projectId {
+                                            Button("移到「\(project.name)」") {
+                                                model.setProject(task, to: project.id)
+                                            }
+                                        }
+                                    }
+                                    if task.projectId != nil {
+                                        Divider()
+                                        Button("收回收集箱") { model.setProject(task, to: nil) }
                                     }
                                 }
-                            }
-                            if task.projectId != nil {
-                                Divider()
-                                Button("收回收集箱") { model.setProject(task, to: nil) }
+                                if index < groupTasks.count - 1 {
+                                    DashedDivider()
+                                }
                             }
                         }
-                    if index < tasks.count - 1 {
-                        DashedDivider()
                     }
                 }
             }
         }
-    }
-}
-
-/// 项目里的一条任务：只读，标着日期。右键可以改所属项目。
-struct ProjectTaskRow: View {
-    let task: TaskItem
-    var projectName: String? = nil
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Metrics.rowGap) {
-            CircleCheck(isDone: task.isDone)
-                .padding(.top, 1)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(task.title)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                metaLine
-            }
-            Spacer(minLength: 8)
-        }
-        .padding(.vertical, 11)
-    }
-
-    private var metaLine: some View {
-        HStack(spacing: 6) {
-            if let projectName {
-                ProjectTag(name: projectName)
-            }
-            Text(task.date.shortTitle)
-            if task.status == .deleted {
-                Text("删掉了")
-            }
-        }
-        .font(.system(size: 11.5))
-        .foregroundStyle(Palette.tertiary)
     }
 }
