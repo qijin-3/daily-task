@@ -4,6 +4,12 @@ macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 W
 
 ![菜单栏清单](docs/screens/rendered/01-today-with-tasks.png)
 
+## 下载安装
+
+去 [Releases](https://github.com/qijin-3/daily-task/releases/latest) 下载最新的 `DailyTask-x.y.z.dmg`，双击打开，把「每日清单」拖进「应用程序」。
+
+自签名 App，首次打开如果被系统拦住，去「系统设置 → 隐私与安全」点「仍要打开」。
+
 ## 现在能做什么
 
 - 菜单栏小窗记任务、勾选、翻日期
