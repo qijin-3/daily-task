@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import DailyTaskKit
 
 /// 菜单栏小窗里「过去某天」的内容：完成总结块 + 只读列表。
@@ -83,7 +84,11 @@ struct PanelFooter: View {
         }
         .background(navigationShortcuts)
         .onAppear {
-            DispatchQueue.main.async { inputFocused = true }
+            // 打开时不要把光标塞进输入框；点一下输入框才进入输入态。
+            DispatchQueue.main.async {
+                inputFocused = false
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
         }
     }
 
