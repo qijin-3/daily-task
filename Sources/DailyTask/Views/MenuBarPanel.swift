@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import Combine
 import DailyTaskKit
 
 /// 菜单栏弹出的小窗：一天的清单。
@@ -7,16 +9,28 @@ struct MenuBarPanel: View {
     @ObservedObject private var sync = SyncCoordinator.shared
 
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             header
             contentArea
-            PanelFooter(model: model)
+            PanelFooter(model: model, inputFocused: $inputFocused)
         }
         .frame(width: Metrics.panelWidth)
         .background(Palette.paper)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            inputFocused = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            inputFocused = false
+        }
         .onAppear {
+            // 打开时不要把光标塞进输入框；点一下输入框才进入输入态。
+            DispatchQueue.main.async {
+                inputFocused = false
+                NSApp.keyWindow?.makeFirstResponder(nil)
+            }
             // 自检：确认 dismiss() 能把弹窗关掉，而且还能再打开。
             if ProcessInfo.processInfo.environment["DAILYTASK_DISMISS_TEST"] == "1" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
@@ -60,12 +74,21 @@ struct MenuBarPanel: View {
         .padding(.horizontal, Metrics.headerInset)
         .padding(.top, 14)
         .padding(.bottom, 10)
+        .simultaneousGesture(TapGesture().onEnded { resignInput() })
     }
 
     // MARK: - 列表
 
     private var contentArea: some View {
-        content.overlay(alignment: .bottom) { toastOverlay }
+        content
+            .overlay(alignment: .bottom) { toastOverlay }
+            .simultaneousGesture(TapGesture().onEnded { resignInput() })
+    }
+
+    /// 点列表或头部时把输入框的焦点收掉，别让它一直亮着。
+    private func resignInput() {
+        inputFocused = false
+        NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
     @ViewBuilder

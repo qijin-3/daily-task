@@ -51,7 +51,7 @@ struct PanelFooter: View {
 
     @State private var draft = ""
     @State private var skipSubmit = false
-    @FocusState private var inputFocused: Bool
+    var inputFocused: FocusState<Bool>.Binding
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,13 +83,6 @@ struct PanelFooter: View {
             }
         }
         .background(navigationShortcuts)
-        .onAppear {
-            // 打开时不要把光标塞进输入框；点一下输入框才进入输入态。
-            DispatchQueue.main.async {
-                inputFocused = false
-                NSApp.keyWindow?.makeFirstResponder(nil)
-            }
-        }
     }
 
     private var inputField: some View {
@@ -105,9 +98,9 @@ struct PanelFooter: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .strokeBorder(inputFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
+                    .strokeBorder(inputFocused.wrappedValue ? Palette.secondary : Palette.hairline, lineWidth: 1)
             )
-            .focused($inputFocused)
+            .focused(inputFocused)
             .onSubmit {
                 if skipSubmit {
                     skipSubmit = false
@@ -134,7 +127,7 @@ struct PanelFooter: View {
     /// 焦点不在输入框时，左右键直接切日期。
     @ViewBuilder
     private var navigationShortcuts: some View {
-        if !inputFocused {
+        if !inputFocused.wrappedValue {
             Group {
                 Button("") { model.step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("") { model.step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
