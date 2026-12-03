@@ -20,45 +20,44 @@ struct TaskRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
-            // 圆圈单独一个按钮，点击范围放大；高度按标题行高，标题和圆圈才在一条中线上。
-            Button(action: onToggle) {
-                CircleCheck(isDone: task.isDone, isHovering: hovering)
-                    .frame(width: 26, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(task.isDone ? "取消完成" : "标记完成")
-
-            // 只有这一块可以拖；整行可拖会把圆圈和 tag 的点击吃掉。
             VStack(alignment: .leading, spacing: 3) {
-                Text(task.title)
-                    .font(Typo.rowTitle)
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+                // 圆圈、标题、项目 tag 同处一行、垂直居中，三者才会在同一条中线上。
+                HStack(alignment: .center, spacing: Metrics.rowGap) {
+                    Button(action: onToggle) {
+                        CircleCheck(isDone: task.isDone, isHovering: hovering)
+                            .frame(width: 26, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(task.isDone ? "取消完成" : "标记完成")
+
+                    Text(task.title)
+                        .font(Typo.rowTitle)
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .draggable(task.id) {
+                            Text(task.title)
+                                .font(.system(size: 12))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                        }
+
+                    if let projectName {
+                        ProjectTagButton(name: projectName) { onEdit?() }
+                    }
+                }
 
                 if task.source == .agent {
                     Text("来自 agent")
                         .font(Typo.rowMeta)
                         .foregroundStyle(Palette.tertiary)
                         .lineLimit(1)
+                        .padding(.leading, 26 + Metrics.rowGap)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .draggable(task.id) {
-                Text(task.title)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-            }
-
-            if let projectName {
-                ProjectTagButton(name: projectName) { onEdit?() }
-                    .padding(.top, 1)
-            } else if hovering, onEdit != nil {
-                ProjectTagButton(name: nil) { onEdit?() }
-                    .padding(.top, 1)
-            }
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())

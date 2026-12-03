@@ -10,40 +10,44 @@ struct ProjectTaskRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
-            Button(action: onToggle) {
-                CircleCheck(isDone: task.isDone)
-                    .frame(width: 26, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(task.isDone ? "取消完成" : "标记完成")
-
             VStack(alignment: .leading, spacing: 3) {
-                Text(task.title)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Palette.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                metaLine
-            }
-            Spacer(minLength: 8)
+                HStack(alignment: .center, spacing: Metrics.rowGap) {
+                    Button(action: onToggle) {
+                        CircleCheck(isDone: task.isDone)
+                            .frame(width: 26, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(task.isDone ? "取消完成" : "标记完成")
 
-            Button {
-                onSetGroup(task.group.next)
-            } label: {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(groupColor)
-                        .frame(width: 5, height: 5)
-                    Text(task.group.displayName)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(task.group == .important ? Palette.accent : Palette.secondary)
+                    Text(task.title)
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Button {
+                        onSetGroup(task.group.next)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(groupColor)
+                                .frame(width: 5, height: 5)
+                            Text(task.group.displayName)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(task.group == .important ? Palette.accent : Palette.secondary)
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("点一下切换：重要 → 正常 → 关注")
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
+
+                metaLine
+                    .padding(.leading, 26 + Metrics.rowGap)
             }
-            .buttonStyle(.plain)
-            .help("点一下切换：重要 → 正常 → 关注")
         }
         .padding(.vertical, 11)
     }
