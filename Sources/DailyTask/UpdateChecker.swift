@@ -8,8 +8,16 @@ import AppKit
 final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
+    enum CheckState: Equatable {
+        case idle
+        case checking
+        case upToDate
+        case failed
+    }
+
     @Published private(set) var latestVersion: String?
     @Published private(set) var releaseURL: URL?
+    @Published private(set) var state: CheckState = .idle
 
     let currentVersion: String = {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
@@ -17,26 +25,39 @@ final class UpdateChecker: ObservableObject {
 
     private var checked = false
 
-    func check() {
-        guard !checked else { return }
+    func check(force: Bool = false) {
+        if !force && checked { return }
         checked = true
         guard ProcessInfo.processInfo.environment["DAILYTASK_NO_UPDATE_CHECK"] != "1" else { return }
-        guard let url = URL(string: "https://api.github.com/repos/qijin-3/daily-task/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/qijin-3/daily-task/releases/latest") else {
+            state = .failed
+            return
+        }
         var request = URLRequest(url: url)
         request.timeoutInterval = 12
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        state = .checking
 
         URLSession.shared.dataTask(with: request) { data, _, _ in
-            guard let data,
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = object["tag_name"] as? String
-            else { return }
-            let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-            let html = (object["html_url"] as? String).flatMap(URL.init)
             DispatchQueue.main.async {
-                guard Self.isNewer(latest, than: self.currentVersion) else { return }
-                self.latestVersion = latest
-                self.releaseURL = html
+                guard let data,
+                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = object["tag_name"] as? String
+                else {
+                    self.state = .failed
+                    return
+                }
+                let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                let html = (object["html_url"] as? String).flatMap(URL.init)
+                if Self.isNewer(latest, than: self.currentVersion) {
+                    self.latestVersion = latest
+                    self.releaseURL = html
+                    self.state = .idle
+                } else {
+                    self.latestVersion = nil
+                    self.releaseURL = nil
+                    self.state = .upToDate
+                }
             }
         }.resume()
     }

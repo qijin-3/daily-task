@@ -168,6 +168,23 @@ struct SettingsScreen: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.accent)
             }
+            Button(updates.state == .checking ? "检查中…" : "检查更新") {
+                updates.check(force: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(Palette.secondary)
+            .disabled(updates.state == .checking)
+            .help("去 GitHub 看有没有新版本")
+            if updates.state == .upToDate {
+                Text("已是最新")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.tertiary)
+            } else if updates.state == .failed {
+                Text("检查失败")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.accent)
+            }
             Text("版本 \(updates.currentVersion) · 菜单栏版")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)

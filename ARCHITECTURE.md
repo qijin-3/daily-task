@@ -222,5 +222,5 @@ App 侧处理：
 ## 9. 版本检测
 
 - 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
-- 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。
+- 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。

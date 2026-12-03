@@ -6,7 +6,7 @@ import DailyTaskKit
 /// AI 客户端把 `DailyTaskMCP` 当命令启动，就能读今天的清单、加任务、勾完成、
 /// 改重要性/项目。写入落在本机数据目录，写完通知正在跑的 App 重新读盘。
 final class MCPServer {
-    static let version = "0.2.1"
+    static let version = "0.2.2"
     private let paths = StorePaths.default
     private let storage = LocalFileStorage()
 
