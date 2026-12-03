@@ -262,6 +262,11 @@ final class AppModel: ObservableObject {
 
     var settings: AppSettings { store.settings }
 
+    /// MCP 改了数据之后，从磁盘重新读一遍，界面和同步都跟上。
+    func reloadFromDisk() {
+        store.reloadFromDisk()
+    }
+
     // MARK: - 轻提示
 
     func showToast(_ message: String, seconds: Double = 2.4) {

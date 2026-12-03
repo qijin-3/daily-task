@@ -7,6 +7,7 @@ import DailyTaskKit
 struct SettingsScreen: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var sync = SyncCoordinator.shared
+    @ObservedObject private var updates = UpdateChecker.shared
 
     @State private var authorization: UNAuthorizationStatus = .notDetermined
 
@@ -159,7 +160,15 @@ struct SettingsScreen: View {
             .font(.system(size: 12))
             .foregroundStyle(Palette.tertiary)
             Spacer()
-            Text("版本 0.1.0 · 菜单栏版")
+            if let latest = updates.latestVersion {
+                Button("有新版本 \(latest)") {
+                    if let url = updates.releaseURL { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(Palette.accent)
+            }
+            Text("版本 \(updates.currentVersion) · 菜单栏版")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)
         }

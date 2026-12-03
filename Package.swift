@@ -28,5 +28,11 @@ let package = Package(
             dependencies: ["DailyTaskKit"],
             path: "Sources/DailyTaskChecks"
         ),
+        // 给 AI 客户端用的 MCP 服务（stdio + JSON-RPC），打包进 App。
+        .executableTarget(
+            name: "DailyTaskMCP",
+            dependencies: ["DailyTaskKit"],
+            path: "Sources/DailyTaskMCP"
+        ),
     ]
 )

@@ -33,6 +33,28 @@ open .build/DailyTask.app
 ./.build/debug/DailyTask --sync-check
 ```
 
+## 让 AI 来控制（MCP）
+
+App 里自带一个 MCP 服务，AI 可以读清单、加任务、勾完成、改重要性/项目。
+
+在 AI 客户端的 MCP 配置里加：
+
+```json
+{
+  "mcpServers": {
+    "daily-task": {
+      "command": "/Users/你的用户名/Applications/DailyTask.app/Contents/MacOS/DailyTaskMCP"
+    }
+  }
+}
+```
+
+可用工具：`today_summary`、`list_tasks`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
+
+## 版本
+
+设置页底部显示当前版本；GitHub 有新 release 时会提示「有新版本」。
+
 ## 文档
 
 - 需求与验收：[PRD.html](PRD.html)

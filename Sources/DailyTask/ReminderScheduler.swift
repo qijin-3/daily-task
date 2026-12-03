@@ -113,6 +113,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SingleInstanceGuard.listenForActivationRequests()
         RolloverTicker.shared.start(store: AppModel.shared.store, model: AppModel.shared)
         SyncCoordinator.shared.start(model: AppModel.shared)
+        listenForMCPWrites()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            UpdateChecker.shared.check()
+        }
 
         // 没打成 .app 包时系统通知不可用（开发自检），整段跳过。
         guard Bundle.main.bundleIdentifier != nil else { return }
@@ -120,6 +124,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard ProcessInfo.processInfo.environment["DAILYTASK_NO_REMINDERS"] != "1" else { return }
         UNUserNotificationCenter.current().delegate = self
         ReminderScheduler.shared.start(store: AppModel.shared.store)
+    }
+
+    /// MCP 服务写完后发通知，App 重新读盘。
+    private func listenForMCPWrites() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.jin.dailytask.reloadFromDisk"),
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                AppModel.shared.reloadFromDisk()
+            }
+        }
     }
 
     func userNotificationCenter(

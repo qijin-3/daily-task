@@ -10,6 +10,7 @@ APP=".build/${APP_NAME}.app"
 
 echo "→ 编译（${CONFIG}）"
 swift build -c "${CONFIG}" --product "${APP_NAME}"
+swift build -c "${CONFIG}" --product DailyTaskMCP
 
 BIN=".build/${CONFIG}/${APP_NAME}"
 if [ ! -x "${BIN}" ]; then
@@ -21,6 +22,12 @@ echo "→ 组装 ${APP}"
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp "${BIN}" "${APP}/Contents/MacOS/${APP_NAME}"
+MCP_BIN=".build/${CONFIG}/DailyTaskMCP"
+if [ -x "${MCP_BIN}" ]; then
+  cp "${MCP_BIN}" "${APP}/Contents/MacOS/DailyTaskMCP"
+else
+  echo "找不到 MCP 可执行文件：${MCP_BIN}" >&2
+fi
 cp Support/Info.plist "${APP}/Contents/Info.plist"
 if [ -d Support/Resources ]; then
   cp -R Support/Resources/. "${APP}/Contents/Resources/"

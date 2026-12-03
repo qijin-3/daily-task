@@ -140,7 +140,7 @@ backup/                    同步覆盖前的远端旧版
 - 限流：合并去抖 + 只传变化文件，避免高频小请求。
 - 现状（2026-12-03）：已在真实坚果云上跑通，首次同步会建目录并上传；agent 放 `inbox/` 的文件能变成任务并归档到 `inbox/done/`。手动自检：`./.build/debug/DailyTask --sync-check`。
 
-## 5. agent 协议
+## 5. agent 协议（MCP 见 §8）
 
 读（任何工具，哪怕 `curl`）：
 
@@ -205,3 +205,22 @@ App 侧处理：
 - `design.md` 尚未生成（要不要把原型里这套视觉提取成设计规范，等用户确认）。
 - 工程初始化：Xcode 工程、Bundle ID、App Group ID、签名团队尚未创建，等执行者建好后补进 `AGENTS.md` 的"运行与检查"。
 - 产品名「每日清单」是工作名，改名前不影响实现。
+
+## 8. MCP（AI 控制）
+
+- 可执行文件 `DailyTaskMCP` 打包在 `DailyTask.app/Contents/MacOS/`，用 stdio + 行分隔 JSON-RPC 说话（MCP 2024-11-05）。
+- 读写同一个数据目录（`~/Library/Application Support/DailyTask/`），不依赖 App 是否在跑。
+- 工具：`today_summary`、`list_tasks`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
+- 写操作先抢 `.mcp.lock` 文件锁，再走 `TaskStore`，写盘后发 `com.jin.dailytask.reloadFromDisk` 分布式通知；App 收到后 `reloadFromDisk()`，界面刷新并触发一次同步。
+- 并发边界：App 和 MCP 同时写仍可能后写覆盖，v1 接受；日常操作量很小。更稳的做法（App 内 socket）留到以后。
+- 配置示例（AI 客户端里填 command）：
+
+```json
+{"mcpServers":{"daily-task":{"command":"/Users/你的用户名/Applications/DailyTask.app/Contents/MacOS/DailyTaskMCP"}}}
+```
+
+## 9. 版本检测
+
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
+- 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。
+- 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。
