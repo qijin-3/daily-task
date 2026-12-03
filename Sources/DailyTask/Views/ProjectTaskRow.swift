@@ -11,10 +11,10 @@ struct ProjectTaskRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .center, spacing: Metrics.rowGap) {
+                HStack(alignment: .center, spacing: Metrics.checkGap) {
                     Button(action: onToggle) {
                         CircleCheck(isDone: task.isDone)
-                            .frame(width: 26, height: 22)
+                            .frame(width: 22, height: 20)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -46,7 +46,7 @@ struct ProjectTaskRow: View {
                 }
 
                 metaLine
-                    .padding(.leading, 26 + Metrics.rowGap)
+                    .padding(.leading, 22 + Metrics.checkGap)
             }
         }
         .padding(.vertical, 11)

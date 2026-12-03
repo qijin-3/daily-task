@@ -22,10 +22,10 @@ struct TaskRowView: View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
             VStack(alignment: .leading, spacing: 3) {
                 // 圆圈、标题、项目 tag 同处一行、垂直居中，三者才会在同一条中线上。
-                HStack(alignment: .center, spacing: Metrics.rowGap) {
+                HStack(alignment: .center, spacing: Metrics.checkGap) {
                     Button(action: onToggle) {
                         CircleCheck(isDone: task.isDone, isHovering: hovering)
-                            .frame(width: 26, height: 22)
+                            .frame(width: 22, height: 20)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -54,7 +54,7 @@ struct TaskRowView: View {
                         .font(Typo.rowMeta)
                         .foregroundStyle(Palette.tertiary)
                         .lineLimit(1)
-                        .padding(.leading, 26 + Metrics.rowGap)
+                        .padding(.leading, 22 + Metrics.checkGap)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

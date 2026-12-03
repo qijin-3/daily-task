@@ -45,9 +45,11 @@ enum Metrics {
     static let headerInset: CGFloat = 16
     static let listInset: CGFloat = 16
     static let listMaxHeight: CGFloat = 420
-    static let checkbox: CGFloat = 18
+    static let checkbox: CGFloat = 16
     /// 实心圈里的对勾大小（约占圈直径 55%）。
-    static let checkGlyph: CGFloat = 10
+    static let checkGlyph: CGFloat = 9
+    /// 圆圈和标题之间的距离（2026-12-03 用户要求收紧）。
+    static let checkGap: CGFloat = 8
     static let rowGap: CGFloat = 12
     static let dot: CGFloat = 6
     static let inputRadius: CGFloat = 10
