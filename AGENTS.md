@@ -24,7 +24,7 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 
 - 本地目录：`/Users/mac_jin/Documents/Side Project/Daily-Task`。
 - 平台：macOS，原生 SwiftUI。三个 target：菜单栏 App、WidgetKit 小组件、共享库。
-- 数据归属：本机 App Group 容器为唯一真源；WebDAV 网盘是镜像与 agent 交换区。
+- 数据归属：本机 `~/Library/Application Support/DailyTask/` 为唯一真源；WebDAV 网盘是镜像与 agent 交换区。App Group 留给以后的小组件。
 - 不面向 App Store，自签名分发，只给用户自己用。
 - 本机只有 Command Line Tools，**没有 Xcode**。工程现在用 Swift Package 组织（见 `ARCHITECTURE.md`「工程与构建」），还没有 `.xcodeproj`、没有小组件 target。
 
@@ -50,7 +50,7 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 - 界面自查（这台机器没有截图权限）：`scripts/render-previews.sh`，图片出在 `docs/screens/rendered/`。
 - 装到本机：`scripts/install.sh`，复制到 `~/Applications` 再打开。要用户明确说装才跑。
 - 重置本地数据：`scripts/reset-data.sh`，把数据目录整体挪到旁边留备份。
-- 数据在哪：`./.build/debug/DailyTask --print-paths`。现在落在 App Group 容器 `~/Library/Group Containers/group.local.dailytask/`。
+- 数据在哪：`./.build/debug/DailyTask --print-paths`。现在落在 `~/Library/Application Support/DailyTask/`。
 - 确认菜单栏图标真的建出来了：`./.build/debug/DailyTask --status-check`。
 - 排查时想跳过系统通知授权：启动前设 `DAILYTASK_NO_REMINDERS=1`。
 - 配网盘：打开 App → 设置 → 网盘同步（WebDAV），填地址、账号、目录、授权密码。坚果云的地址是 `https://dav.jianguoyun.com/dav/`，应用密码在后台「安全选项」里生成。密码只进钥匙串。

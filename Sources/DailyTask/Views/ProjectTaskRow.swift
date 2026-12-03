@@ -12,7 +12,7 @@ struct ProjectTaskRow: View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
             Button(action: onToggle) {
                 CircleCheck(isDone: task.isDone)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 26, height: 20)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

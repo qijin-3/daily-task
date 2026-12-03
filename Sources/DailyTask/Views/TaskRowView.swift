@@ -8,24 +8,22 @@ import DailyTaskKit
 struct TaskRowView: View {
     let task: TaskItem
     let projectName: String?
-    let projects: [Project]
     let onToggle: () -> Void
     let onSetGroup: (TaskGroup) -> Void
-    let onPickProject: (String?) -> Void
     let onDelete: () -> Void
-    /// 点项目 tag 里的「打开项目」；nil 时不显示这一项。
-    var onOpenProject: (() -> Void)? = nil
-    /// 右键菜单里的「编辑…」；nil 不显示这一项。
+    /// 右键「编辑…」或点项目标签都走这里；项目在弹窗里改。
     var onEdit: (() -> Void)? = nil
+    /// 右键菜单里的「打开项目」。
+    var onOpenProject: (() -> Void)? = nil
 
     @State private var hovering = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.rowGap) {
-            // 圆圈单独一个按钮，点击范围放大，避免点不中。
+            // 圆圈单独一个按钮，点击范围放大；高度按标题行高，标题和圆圈才在一条中线上。
             Button(action: onToggle) {
                 CircleCheck(isDone: task.isDone, isHovering: hovering)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 26, height: 20)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -55,21 +53,11 @@ struct TaskRowView: View {
             }
 
             if let projectName {
-                ProjectTagMenu(
-                    name: projectName,
-                    projects: projects,
-                    onPick: onPickProject,
-                    onOpen: onOpenProject
-                )
-                .padding(.top, 1)
-            } else if hovering {
-                ProjectTagMenu(
-                    name: nil,
-                    projects: projects,
-                    onPick: onPickProject,
-                    onOpen: nil
-                )
-                .padding(.top, 1)
+                ProjectTagButton(name: projectName) { onEdit?() }
+                    .padding(.top, 1)
+            } else if hovering, onEdit != nil {
+                ProjectTagButton(name: nil) { onEdit?() }
+                    .padding(.top, 1)
             }
         }
         .padding(.vertical, 11)
@@ -87,16 +75,8 @@ struct TaskRowView: View {
                     Text(group.displayName).tag(group)
                 }
             }
-            if !projects.isEmpty {
-                Picker("移到项目", selection: Binding(
-                    get: { task.projectId ?? "" },
-                    set: { onPickProject($0.isEmpty ? nil : $0) }
-                )) {
-                    Text("收集箱").tag("")
-                    ForEach(projects, id: \.id) { project in
-                        Text(project.name).tag(project.id)
-                    }
-                }
+            if let onOpenProject {
+                Button("打开项目") { onOpenProject() }
             }
             Divider()
             Button("删除", role: .destructive) { onDelete() }
@@ -104,48 +84,33 @@ struct TaskRowView: View {
     }
 }
 
-/// 项目 tag：点开选项目，不再靠标题里打 #。
-struct ProjectTagMenu: View {
+/// 项目 tag：只显示；点一下打开编辑弹窗（项目在那里改）。
+struct ProjectTagButton: View {
     let name: String?
-    let projects: [Project]
-    let onPick: (String?) -> Void
-    var onOpen: (() -> Void)? = nil
+    let action: () -> Void
 
     @State private var hovering = false
 
     var body: some View {
-        Menu {
-            if let name, let onOpen {
-                Button("打开「\(name)」") { onOpen() }
-                Divider()
-            }
-            Button("收集箱") { onPick(nil) }
-            ForEach(projects, id: \.id) { project in
-                Button(project.name) { onPick(project.id) }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Text(name.map { "#\($0)" } ?? "＋项目")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(name == nil ? Palette.tertiary : Palette.secondary)
-                Icon(icon: .caretDown, size: 7, color: Palette.tertiary)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(hovering ? Palette.hover : Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(Palette.hairline, lineWidth: 1)
-                    )
-            )
+        Button(action: action) {
+            Text(name.map { "#\($0)" } ?? "＋项目")
+                .font(.system(size: 10.5))
+                .foregroundStyle(name == nil ? Palette.tertiary : Palette.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(hovering ? Palette.hover : Color.clear)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(Palette.hairline, lineWidth: 1)
+                        )
+                )
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
         .onHover { hovering = $0 }
-        .help(name == nil ? "选一个项目" : "点一下换项目")
+        .help("编辑任务，可改项目")
     }
 }
 

@@ -100,7 +100,7 @@ struct PanelFooter: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .strokeBorder(inputFocused ? Palette.accent : Palette.hairline, lineWidth: 1)
+                    .strokeBorder(inputFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
             )
             .focused($inputFocused)
             .onSubmit {

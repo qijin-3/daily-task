@@ -26,14 +26,14 @@ scripts/                   构建、校验、界面预览、安装、重置数�
 ```
 
 - App 由 `scripts/build-app.sh` 组装成 `.build/DailyTask.app`，ad-hoc 签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
-- App Group：实测 `containerURL(forSecurityApplicationGroupIdentifier:)` 在 ad-hoc 签名下会返回 `~/Library/Group Containers/group.local.dailytask/`，数据确实落在里面；拿不到时退到 `~/Library/Application Support/DailyTask/`。
+- 数据目录：菜单栏版用 `~/Library/Application Support/DailyTask/`。不再用 App Group 容器——macOS 26 上每次替换 ad-hoc 签名的新版本，容器的保护记录会失效，`open()` 一直卡住，App 起不来，其他进程也读不了。小组件暂缓；等有 Xcode 和稳定签名再切回 App Group（见 §7）。
 - 还没做的：`.xcodeproj`、`DailyTaskWidget` target、签名团队、`xcodebuild test`。
 
 ## 2. 数据
 
 ### 2.1 位置
 
-App Group 容器：`~/Library/Group Containers/<group id>/`，App 与 Widget 都能读写。
+`~/Library/Application Support/DailyTask/`。菜单栏版独占；小组件以后另开容器。
 
 ```
 state.json                 全部任务与项目（真源）
@@ -162,7 +162,7 @@ inbox/agent-20261201-2130-8f2a.txt
 ```
 
 - `[重要]` / `[关注]` 可选，缺省归「正常」。
-- `#项目名` 可选，项目不存在就自动建；App 里也能点任务上的项目标签换项目，或在项目页新建项目。
+- `#项目名` 可选，项目不存在就自动建；项目的修改只在编辑弹窗里做（点任务上的项目标签或右键「编辑…」）；界面的文字输入不再解析 `#`。agent 投递的 inbox 文本仍认 `#项目名`。
 - 其余是标题。任何非空行都会被当成标题；只有去掉 `[重要]`、列表符号和 `#项目名` 之后没内容，才算「没看懂」，整份文件挪进 `inbox/rejected/`。
 
 App 侧处理：

@@ -24,7 +24,11 @@ public struct ParsedTaskLine: Equatable, Sendable {
 /// - `#项目名` 可选，项目不存在就自动建。
 /// - 其余是标题。
 public enum TaskTextParser {
-    public static func parse(line rawLine: String, defaultGroup: TaskGroup = .normal) -> ParsedTaskLine? {
+    public static func parse(
+        line rawLine: String,
+        defaultGroup: TaskGroup = .normal,
+        parseProject: Bool = true
+    ) -> ParsedTaskLine? {
         var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !line.isEmpty else { return nil }
 
@@ -62,7 +66,7 @@ public enum TaskTextParser {
         var projectName: String?
         var words: [String] = []
         for token in line.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
-            if token.hasPrefix("#"), token.count > 1 {
+            if parseProject, token.hasPrefix("#"), token.count > 1 {
                 if projectName == nil {
                     projectName = String(token.dropFirst())
                 }

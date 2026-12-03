@@ -1,25 +1,22 @@
 import SwiftUI
 import DailyTaskKit
 
-/// 编辑任务的弹窗内容：改标题。项目在清单里点标签换。
+/// 编辑任务的弹窗：改标题、改所属项目。项目不再靠标题里的 `#`。
 struct EditTaskView: View {
     @ObservedObject var model: AppModel
     let task: TaskItem
     let onClose: () -> Void
 
     @State private var text: String
+    @State private var projectId: String?
     @FocusState private var focused: Bool
 
     init(model: AppModel, task: TaskItem, onClose: @escaping () -> Void) {
         self.model = model
         self.task = task
         self.onClose = onClose
-        // 项目名回填进输入框，不动它保存后项目不变。
-        var initial = task.title
-        if let name = model.projectName(for: task) {
-            initial += " #\(name)"
-        }
-        _text = State(initialValue: initial)
+        _text = State(initialValue: task.title)
+        _projectId = State(initialValue: task.projectId)
     }
 
     var body: some View {
@@ -36,12 +33,27 @@ struct EditTaskView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                        .strokeBorder(focused ? Palette.accent : Palette.hairline, lineWidth: 1)
+                        .strokeBorder(focused ? Palette.secondary : Palette.hairline, lineWidth: 1)
                 )
                 .focused($focused)
                 .onSubmit(save)
 
-            Text("换项目：在清单里点任务上的项目标签。")
+            HStack(spacing: 8) {
+                Text("项目")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Palette.secondary)
+                Picker("", selection: projectBinding) {
+                    Text("收集箱").tag("")
+                    ForEach(model.projects, id: \.id) { project in
+                        Text(project.name).tag(project.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(maxWidth: 220)
+                Spacer()
+            }
+
+            Text("项目也可以去「项目」页新建。")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)
 
@@ -61,8 +73,16 @@ struct EditTaskView: View {
         }
     }
 
+    private var projectBinding: Binding<String> {
+        Binding(
+            get: { projectId ?? "" },
+            set: { projectId = $0.isEmpty ? nil : $0 }
+        )
+    }
+
     private func save() {
         model.updateText(task, text: text)
+        model.setProject(task, to: projectId)
         onClose()
     }
 }

@@ -173,15 +173,13 @@ struct MenuBarPanel: View {
                     TaskRowView(
                         task: task,
                         projectName: model.projectName(for: task),
-                        projects: model.projects,
                         onToggle: { model.toggle(task) },
                         onSetGroup: { model.setGroup(task, to: $0) },
-                        onPickProject: { model.setProject(task, to: $0) },
                         onDelete: { model.delete(task) },
+                        onEdit: { self.edit(task) },
                         onOpenProject: task.projectId.map { projectId in
                             { self.openProject(projectId) }
-                        },
-                        onEdit: { self.edit(task) }
+                        }
                     )
                     .dropDestination(for: String.self) { items, location in
                         guard let id = items.first else { return false }

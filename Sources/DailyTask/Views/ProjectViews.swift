@@ -74,7 +74,7 @@ struct ProjectScreen: View {
             }
 
             if model.projects.isEmpty && model.inboxCount == 0 && !creatingProject {
-                Text("还没有项目。点右上角「＋ 新建项目」，或者在任务上点 tag 选一个。")
+                Text("还没有项目。点右上角「＋ 新建项目」，再在任务的编辑弹窗里挂上去。")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
             }
@@ -225,19 +225,6 @@ struct ProjectDetailScreen: View {
                                         ForEach(TaskGroup.allCases, id: \.self) { group in
                                             Text(group.displayName).tag(group)
                                         }
-                                    }
-                                    Divider()
-                                    // 改项目：挪去别的项目，或收回收集箱。
-                                    ForEach(model.projects, id: \.id) { project in
-                                        if project.id != task.projectId {
-                                            Button("移到「\(project.name)」") {
-                                                model.setProject(task, to: project.id)
-                                            }
-                                        }
-                                    }
-                                    if task.projectId != nil {
-                                        Divider()
-                                        Button("收回收集箱") { model.setProject(task, to: nil) }
                                     }
                                 }
                                 if index < groupTasks.count - 1 {

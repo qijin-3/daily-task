@@ -214,10 +214,10 @@ final class AppModel: ObservableObject {
         store.addProject(named: name)?.id
     }
 
-    /// 改任务标题（项目在清单里点标签换）。
+    /// 改任务标题（项目在编辑弹窗里单独选）。
     @discardableResult
     func updateText(_ task: TaskItem, text: String) -> Bool {
-        store.updateText(task.id, text: text, defaultGroup: task.group)
+        store.updateText(task.id, title: text)
     }
 
     /// 拖动：挪到某组第几位；落到另一组就等于改重要性。

@@ -15,9 +15,9 @@ enum StoreChecks {
         try pastDaysReadOnly()
         try futureCanBePlanned()
         try groupChange()
-        try projectFromHashTag()
+        try projectFromParsedLine()
         try projectChange()
-        try updateTextParsesProject()
+        try updateTextOnly()
         try importantPrefixWins()
         try hideCompletedSurvivesRestart()
         try settingsFileWritten()
@@ -167,24 +167,30 @@ enum StoreChecks {
         expectEqual(makeStore("2026-12-01", storage: storage).task(withID: task.id)?.group, .important)
     }
 
-    private static func projectFromHashTag() throws {
+    private static func projectFromParsedLine() throws {
         let storage = MemoryStorage()
         let store = makeStore("2026-12-01", storage: storage)
-        let task = try require(store.addTask(text: "确认周五的场地 #活动"))
-        expectEqual(task.title, "确认周五的场地", "# 后面的项目名要从标题里去掉")
+
+        // 界面输入不再从 # 里认项目：整行都是标题。
+        let plain = try require(store.addTask(text: "确认周五的场地 #活动"))
+        expectEqual(plain.title, "确认周五的场地 #活动", "输入框不解析 #")
+        expectNil(plain.projectId, "输入框不该自动建项目")
+        expectEqual(store.state.projects.count, 0)
+
+        // agent 走 parsed，仍然认 # 项目名。
+        let parsed = try require(TaskTextParser.parse(line: "订场地 #活动"))
+        let task = try require(store.addTask(parsed: parsed))
+        expectEqual(task.title, "订场地")
         expectEqual(store.projectName(for: task.projectId), "活动")
         expectEqual(store.state.projects.count, 1)
-
-        _ = store.addTask(text: "订场地 #活动")
-        expectEqual(store.state.projects.count, 1, "同名项目不该重复建")
-        expectEqual(store.tasks(projectId: task.projectId).count, 2)
     }
 
     private static func projectChange() throws {
         let storage = MemoryStorage()
         let store = makeStore("2026-12-01", storage: storage)
-        let task = try require(store.addTask(text: "确认场地 #活动"))
-        let projectId = try require(task.projectId)
+        let task = try require(store.addTask(text: "确认场地"))
+        let projectId = try require(store.addProject(named: "活动")?.id)
+        store.setProject(task.id, to: projectId)
 
         // 收回收集箱。
         store.setProject(task.id, to: nil)
@@ -195,20 +201,22 @@ enum StoreChecks {
         expectEqual(makeStore("2026-12-01", storage: storage).task(withID: task.id)?.projectId, projectId, "挪回后要落盘")
     }
 
-    private static func updateTextParsesProject() throws {
+    private static func updateTextOnly() throws {
         let storage = MemoryStorage()
         let store = makeStore("2026-12-01", storage: storage)
-        let task = try require(store.addTask(text: "订场地 #活动"))
+        let projectId = try require(store.addProject(named: "活动")?.id)
+        let task = try require(store.addTask(text: "订场地"))
+        store.setProject(task.id, to: projectId)
 
-        // 编辑标题，顺带换项目。
-        expect(store.updateText(task.id, text: "订周五的场地 #日常", defaultGroup: task.group))
+        // 编辑标题只改标题，不碰项目。
+        expect(store.updateText(task.id, title: "订周五的场地 #日常"))
         let reloaded = makeStore("2026-12-01", storage: storage).task(withID: task.id)
-        expectEqual(reloaded?.title, "订周五的场地")
-        expectEqual(reloaded.flatMap { store.projectName(for: $0.projectId) }, "日常")
+        expectEqual(reloaded?.title, "订周五的场地 #日常", "标题原样保存，不解析 #")
+        expectEqual(reloaded?.projectId, projectId, "项目不受标题影响")
 
         // 空标题不改。
-        expect(!store.updateText(task.id, text: "   ", defaultGroup: task.group), "空标题不该生效")
-        expectEqual(makeStore("2026-12-01", storage: storage).task(withID: task.id)?.title, "订周五的场地")
+        expect(!store.updateText(task.id, title: "   "), "空标题不该生效")
+        expectEqual(makeStore("2026-12-01", storage: storage).task(withID: task.id)?.title, "订周五的场地 #日常")
     }
 
     private static func importantPrefixWins() throws {
@@ -328,7 +336,9 @@ enum StoreChecks {
         let storage = LocalFileStorage()
 
         let store = TaskStore(paths: paths, storage: storage, now: { Fixtures.date("2026-12-01", hour: 9) })
-        let task = try require(store.addTask(text: "写进磁盘 #日常", defaultGroup: .important))
+        let daily = try require(store.addProject(named: "日常")?.id)
+        let task = try require(store.addTask(text: "写进磁盘", defaultGroup: .important))
+        store.setProject(task.id, to: daily)
         store.toggleDone(task.id)
 
         expect(FileManager.default.fileExists(atPath: paths.stateURL.path), "state.json 要真的写到磁盘")

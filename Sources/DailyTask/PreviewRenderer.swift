@@ -143,20 +143,29 @@ enum PreviewRenderer {
             storage: LocalFileStorage(),
             now: { fixtureDate("2026-11-30", hour: 20) }
         )
-        _ = yesterday.addTask(text: "回邮件给张总", defaultGroup: .important)
+        let daily = yesterday.addProject(named: "日常")?.id
+        let activity = yesterday.addProject(named: "活动")?.id
+        let study = yesterday.addProject(named: "学习")?.id
+
+        func seed(_ text: String, _ group: TaskGroup, _ project: String?, source: TaskSource = .me) {
+            guard let task = yesterday.addTask(text: text, defaultGroup: group, source: source) else { return }
+            if let project { yesterday.setProject(task.id, to: project) }
+        }
+
+        seed("回邮件给张总", .important, daily)
         if let first = yesterday.state.tasks.last(where: { $0.title == "回邮件给张总" }) {
             yesterday.toggleDone(first.id)
         }
-        _ = yesterday.addTask(text: "交报销单 #日常", defaultGroup: .important)
-        _ = yesterday.addTask(text: "确认周五的场地 #活动", defaultGroup: .important)
-        _ = yesterday.addTask(text: "买牛奶", defaultGroup: .normal)
+        seed("交报销单", .important, daily)
+        seed("确认周五的场地", .important, activity)
+        seed("买牛奶", .normal, nil)
         if let milk = yesterday.state.tasks.last(where: { $0.title == "买牛奶" }) {
             yesterday.toggleDone(milk.id)
         }
-        _ = yesterday.addTask(text: "看那篇文章 #学习", defaultGroup: .normal)
-        _ = yesterday.addTask(text: "整理桌面照片", defaultGroup: .normal)
-        _ = yesterday.addTask(text: "把旅行清单发群里", defaultGroup: .normal, source: .agent)
-        _ = yesterday.addTask(text: "看看新框架", defaultGroup: .watching)
+        seed("看那篇文章", .normal, study)
+        seed("整理桌面照片", .normal, nil)
+        seed("把旅行清单发群里", .normal, nil, source: .agent)
+        seed("看看新框架", .watching, study)
 
         // 跨一天：没做完的顺延，界面上能看到「顺延 1 天」，昨天也会落一份快照。
         let today = TaskStore(

@@ -157,7 +157,8 @@ public final class TaskStore: ObservableObject {
         source: TaskSource = .me
     ) -> Task? {
         rolloverIfNeeded()
-        guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup) else {
+        // 界面输入不再从 # 里认项目；项目在编辑弹窗里选，agent 投递仍走文本协议。
+        guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
             return nil
         }
         return addTask(parsed: parsed, date: date, source: source)
@@ -227,17 +228,15 @@ public final class TaskStore: ObservableObject {
         save()
     }
 
-    /// 改任务标题。和新增走同一套解析：带 #项目名 会同步改所属项目。
+    /// 只改标题；项目和重要性各有自己的入口，不从标题里解析。
     /// 返回 false 表示改完是空标题，没动。
     @discardableResult
-    public func updateText(_ id: String, text: String, defaultGroup: TaskGroup) -> Bool {
+    public func updateText(_ id: String, title: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
         rolloverIfNeeded()
-        guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup) else {
-            return false
-        }
         guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
-        state.tasks[index].title = parsed.title
-        state.tasks[index].projectId = parsed.projectName.flatMap { ensureProject(named: $0)?.id }
+        state.tasks[index].title = trimmed
         save()
         return true
     }

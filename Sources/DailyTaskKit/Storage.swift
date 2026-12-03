@@ -143,11 +143,11 @@ public struct StorePaths: Sendable {
         if let override = ProcessInfo.processInfo.environment[environmentOverrideKey], !override.isEmpty {
             return StorePaths(root: URL(fileURLWithPath: (override as NSString).expandingTildeInPath))
         }
-        if let container = FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: appGroupIdentifier
-        ) {
-            return StorePaths(root: container)
-        }
+        // 菜单栏版落在普通 Application Support。
+        //
+        // 以前用 App Group 容器，但 macOS 26 上每次替换 ad-hoc 签名的新版本，
+        // 容器的保护记录就失效，open() 会一直卡住（App 起不来、别的进程也读不了）。
+        // 小组件暂缓，等有 Xcode 和稳定签名再切回 App Group（见 ARCHITECTURE.md）。
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return StorePaths(root: support.appendingPathComponent("DailyTask", isDirectory: true))
