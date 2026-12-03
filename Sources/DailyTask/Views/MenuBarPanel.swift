@@ -196,8 +196,10 @@ struct MenuBarPanel: View {
                     TaskRowView(
                         task: task,
                         projectName: model.projectName(for: task),
+                        projects: model.projects,
                         onToggle: { model.toggle(task) },
                         onSetGroup: { model.setGroup(task, to: $0) },
+                        onSetProject: { model.setProject(task, to: $0) },
                         onDelete: { model.delete(task) },
                         onEdit: { self.edit(task) },
                         onOpenProject: task.projectId.map { projectId in

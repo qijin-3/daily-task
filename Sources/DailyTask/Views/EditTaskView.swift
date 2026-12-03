@@ -9,7 +9,10 @@ struct EditTaskView: View {
 
     @State private var text: String
     @State private var projectId: String?
+    @State private var creatingProject = false
+    @State private var newProjectName = ""
     @FocusState private var focused: Bool
+    @FocusState private var newProjectFocused: Bool
 
     init(model: AppModel, task: TaskItem, onClose: @escaping () -> Void) {
         self.model = model
@@ -39,7 +42,7 @@ struct EditTaskView: View {
                 .onSubmit(save)
 
             HStack(spacing: 8) {
-                Text("项目")
+                Text("分组")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Palette.secondary)
                 Picker("", selection: projectBinding) {
@@ -49,13 +52,33 @@ struct EditTaskView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(maxWidth: 220)
+                .frame(maxWidth: 190)
+                Button("＋ 新建") {
+                    creatingProject.toggle()
+                    newProjectName = ""
+                    if creatingProject {
+                        DispatchQueue.main.async { newProjectFocused = true }
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.accent)
                 Spacer()
             }
 
-            Text("项目也可以去「项目」页新建。")
-                .font(.system(size: 11))
-                .foregroundStyle(Palette.tertiary)
+            if creatingProject {
+                HStack(spacing: 8) {
+                    TextField("新分组名字", text: $newProjectName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12.5))
+                        .focused($newProjectFocused)
+                        .onSubmit(createProject)
+                    Button("创建", action: createProject)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.accent)
+                }
+            }
 
             HStack {
                 Spacer()
@@ -78,6 +101,15 @@ struct EditTaskView: View {
             get: { projectId ?? "" },
             set: { projectId = $0.isEmpty ? nil : $0 }
         )
+    }
+
+    private func createProject() {
+        let name = newProjectName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        guard let id = model.createProject(named: name) else { return }
+        projectId = id
+        newProjectName = ""
+        creatingProject = false
     }
 
     private func save() {

@@ -162,6 +162,9 @@ struct ProjectDetailScreen: View {
     private var tasks: [TaskItem] { model.tasks(projectId: projectId) }
     private var progress: (done: Int, total: Int) { model.progress(projectId: projectId) }
 
+    @State private var newTaskText = ""
+    @FocusState private var newTaskFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
@@ -191,10 +194,34 @@ struct ProjectDetailScreen: View {
 
             ProgressBar(done: progress.done, total: progress.total)
                 .padding(.top, 10)
-                .padding(.bottom, 14)
+                .padding(.bottom, 10)
+
+            HStack(spacing: 8) {
+                TextField("加一条到「\(title)」…", text: $newTaskText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
+                            .fill(Palette.field)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
+                            .strokeBorder(newTaskFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
+                    )
+                    .focused($newTaskFocused)
+                    .onSubmit(addProjectTask)
+                Button("添加", action: addProjectTask)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+            }
+            .padding(.bottom, 6)
 
             if tasks.isEmpty {
-                Text("这个项目下还没有任务。")
+                Text("这个项目下还没有任务，上面加一条。")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
                     .padding(.top, 6)
@@ -236,5 +263,11 @@ struct ProjectDetailScreen: View {
                 }
             }
         }
+    }
+
+    private func addProjectTask() {
+        guard model.addTaskToProject(newTaskText, projectId: projectId) else { return }
+        newTaskText = ""
+        newTaskFocused = true
     }
 }

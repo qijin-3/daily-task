@@ -214,6 +214,19 @@ final class AppModel: ObservableObject {
         store.addProject(named: name)?.id
     }
 
+    /// 项目页直接加一条任务到今天，并挂到该项目。
+    @discardableResult
+    func addTaskToProject(_ text: String, projectId: String?) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let task = store.addTask(text: trimmed, defaultGroup: .normal, date: store.today) else {
+            if let message = store.lastErrorMessage { showToast(message, seconds: 3.4) }
+            return false
+        }
+        if let projectId { store.setProject(task.id, to: projectId) }
+        return true
+    }
+
     /// 改任务标题（项目在编辑弹窗里单独选）。
     @discardableResult
     func updateText(_ task: TaskItem, text: String) -> Bool {

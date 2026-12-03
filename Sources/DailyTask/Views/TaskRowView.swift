@@ -8,8 +8,10 @@ import DailyTaskKit
 struct TaskRowView: View {
     let task: TaskItem
     let projectName: String?
+    let projects: [Project]
     let onToggle: () -> Void
     let onSetGroup: (TaskGroup) -> Void
+    let onSetProject: (String?) -> Void
     let onDelete: () -> Void
     /// 右键「编辑…」或点项目标签都走这里；项目在弹窗里改。
     var onEdit: (() -> Void)? = nil
@@ -72,6 +74,15 @@ struct TaskRowView: View {
             )) {
                 ForEach(TaskGroup.allCases, id: \.self) { group in
                     Text(group.displayName).tag(group)
+                }
+            }
+            Picker("分组", selection: Binding(
+                get: { task.projectId ?? "" },
+                set: { onSetProject($0.isEmpty ? nil : $0) }
+            )) {
+                Text("收集箱").tag("")
+                ForEach(projects, id: \.id) { project in
+                    Text(project.name).tag(project.id)
                 }
             }
             if let onOpenProject {
