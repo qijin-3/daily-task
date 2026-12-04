@@ -15,6 +15,7 @@ struct SettingsScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             reminderCard
             boundaryCard
+            listCard
             WebDAVSettingsCard(model: model, sync: sync)
             dataCard
             footerRow
@@ -99,6 +100,50 @@ struct SettingsScreen: View {
         case .denied: return "通知权限：被拒绝，收不到提醒"
         case .notDetermined: return "通知权限：还没申请"
         @unknown default: return "通知权限：未知"
+        }
+    }
+
+    // MARK: - 清单显示
+
+    private var listCard: some View {
+        SettingsCard(title: "清单显示") {
+            Toggle(isOn: Binding(
+                get: { model.settings.showMenuBarCount },
+                set: { newValue in model.updateSettings { $0.showMenuBarCount = newValue } }
+            )) {
+                Text("菜单栏显示完成数")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.ink)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+
+            HStack(spacing: 8) {
+                Text("重要任务上限")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
+                Picker("", selection: Binding(
+                    get: { model.settings.importantLimit },
+                    set: { newValue in model.updateSettings { $0.importantLimit = newValue } }
+                )) {
+                    ForEach([3, 6, 8, 10, 12, 15, 20], id: \.self) { limit in
+                        Text("\(limit) 条").tag(limit)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 90)
+                Spacer()
+                Button("今天重新规划") { model.restartPlanningToday() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.accent)
+                    .help("下次打开清单时，先出「今天要做什么」")
+            }
+
+            Text("「重要」超过上限时再加，会提示先想清楚。改了「今天重新规划」后，下次打开清单先出规划页。")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

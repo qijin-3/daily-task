@@ -73,7 +73,8 @@ public final class TaskStore: ObservableObject {
     }
 
     public func progress(on day: DayKey) -> (done: Int, total: Int) {
-        let list = tasks(on: day)
+        // 「关注」只放在那儿看，不算进 0/N。
+        let list = tasks(on: day).filter { $0.group != .watching }
         return (list.filter(\.isDone).count, list.count)
     }
 
@@ -177,6 +178,11 @@ public final class TaskStore: ObservableObject {
             lastErrorMessage = "过去的日子只读，任务只能记到今天或以后。"
             return nil
         }
+        if parsed.group == .important,
+           openImportantCount(on: targetDay) >= settings.importantLimit {
+            lastErrorMessage = "重要任务太多了（最多 \(settings.importantLimit) 条），请先想清楚再加。"
+            return nil
+        }
         let projectId = parsed.projectName.flatMap { ensureProject(named: $0)?.id }
         let nextSort = (state.tasks
             .filter { $0.date == targetDay && $0.group == parsed.group && $0.status != .deleted }
@@ -213,11 +219,25 @@ public final class TaskStore: ObservableObject {
         save()
     }
 
-    public func setGroup(_ id: String, to group: TaskGroup) {
+    @discardableResult
+    public func setGroup(_ id: String, to group: TaskGroup) -> Bool {
         rolloverIfNeeded()
-        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
+        guard state.tasks[index].group != group else { return true }
+        if group == .important,
+           state.tasks[index].status != .done,
+           openImportantCount(on: state.tasks[index].date) >= settings.importantLimit {
+            lastErrorMessage = "重要任务太多了（最多 \(settings.importantLimit) 条），请先想清楚。"
+            return false
+        }
         state.tasks[index].group = group
         save()
+        return true
+    }
+
+    /// 某天还没做完的「重要」任务数；上限按这个算。
+    public func openImportantCount(on day: DayKey) -> Int {
+        state.tasks.filter { $0.date == day && $0.group == .important && $0.status == .open }.count
     }
 
     /// 改任务所属项目；nil 表示收回收集箱。

@@ -104,6 +104,15 @@ enum PreviewRenderer {
             to: directory
         )
 
+        let (planModel, temp14) = try seededModel()
+        planModel.restartPlanningToday()
+        try render(
+            MenuBarPanel(model: planModel),
+            name: "14-plan-today",
+            height: 560,
+            to: directory
+        )
+
         let (recordsModel, temp11) = try seededModel()
         let recordsState = MainWindowState()
         recordsState.tab = .records
@@ -126,7 +135,7 @@ enum PreviewRenderer {
             to: directory
         )
 
-        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13] {
+        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13, temp14] {
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -177,6 +186,7 @@ enum PreviewRenderer {
         if let done = today.state.tasks.last(where: { $0.title == "整理桌面照片" }) {
             today.toggleDone(done.id)
         }
+        today.updateSettings { $0.lastPlanDay = today.today.rawValue }
         return (AppModel(store: today), directory)
     }
 
@@ -188,6 +198,7 @@ enum PreviewRenderer {
             storage: LocalFileStorage(),
             now: { fixtureDate("2026-12-01", hour: 9) }
         )
+        store.updateSettings { $0.lastPlanDay = store.today.rawValue }
         return (AppModel(store: store), directory)
     }
 

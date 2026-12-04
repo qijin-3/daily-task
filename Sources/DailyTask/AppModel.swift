@@ -116,12 +116,35 @@ final class AppModel: ObservableObject {
         store.projectName(for: task.projectId)
     }
 
+    /// 「关注」不算进顶部条数。
+    var countedDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group != .watching } }
+
     var listBarText: String {
-        if visibleDayTasks.isEmpty { return "都做完了" }
+        if countedDayTasks.isEmpty { return "都做完了" }
         if hideCompleted {
-            return "\(visibleDayTasks.count) 条没做完"
+            return "\(countedDayTasks.count) 条没做完"
         }
-        return "共 \(visibleDayTasks.count) 条 · 已完成 \(dayProgress.done)"
+        return "共 \(countedDayTasks.count) 条 · 已完成 \(dayProgress.done)"
+    }
+
+    // MARK: - 每天第一次打开：先规划今天
+
+    var needsPlanToday: Bool {
+        isViewingToday && store.settings.lastPlanDay != store.today.rawValue
+    }
+
+    func finishPlanning() {
+        store.updateSettings { $0.lastPlanDay = store.today.rawValue }
+    }
+
+    /// 今天想重新规划一次：清掉标记，下次打开面板先出规划页。
+    func restartPlanningToday() {
+        store.updateSettings { $0.lastPlanDay = nil }
+    }
+
+    /// 规划页只列今天还没做完的，不展示过去完成的。
+    var planTasks: [TaskItem] {
+        store.tasks(on: store.today).filter { $0.status == .open }
     }
 
     var hideButtonTitle: String {
@@ -201,7 +224,9 @@ final class AppModel: ObservableObject {
     }
 
     func setGroup(_ task: TaskItem, to group: TaskGroup) {
-        store.setGroup(task.id, to: group)
+        if !store.setGroup(task.id, to: group), let message = store.lastErrorMessage {
+            showToast(message, seconds: 3.6)
+        }
     }
 
     /// 改任务的项目；传 nil 收回收集箱。

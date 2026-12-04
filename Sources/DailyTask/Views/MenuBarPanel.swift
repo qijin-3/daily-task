@@ -13,9 +13,13 @@ struct MenuBarPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            contentArea
-            PanelFooter(model: model, inputFocused: $inputFocused)
+            if model.needsPlanToday {
+                PlanTodayView(model: model)
+            } else {
+                header
+                contentArea
+                PanelFooter(model: model, inputFocused: $inputFocused)
+            }
         }
         .frame(width: Metrics.panelWidth)
         .background(Palette.paper)

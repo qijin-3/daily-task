@@ -42,7 +42,7 @@ struct MenuBarLabel: View {
             // 菜单栏这一格由系统按模板渲染，自定义字体图标会变成白块，
             // 所以这里保留系统符号；App 里面的图标才用 Phosphor。
             Image(systemName: model.allDone ? "checkmark.circle.fill" : "checkmark.circle")
-            if model.progress.total > 0 {
+            if model.settings.showMenuBarCount, model.progress.total > 0 {
                 Text("\(model.progress.done)/\(model.progress.total)")
                     .monospacedDigit()
             }

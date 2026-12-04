@@ -33,10 +33,20 @@ if [ -d Support/Resources ]; then
   cp -R Support/Resources/. "${APP}/Contents/Resources/"
 fi
 
-echo "→ 自签名（ad-hoc）"
-codesign --force --deep --sign - "${APP}" >/dev/null 2>&1 || {
-  echo "签名失败；没有签名身份时 App 仍可在本机运行，但系统通知可能不弹。" >&2
-}
+echo "→ 签名"
+# 用固定的自签名证书（DailyTask Dev）；每次重建身份不变，钥匙串授权才记得住。
+# 没装这个证书时退回 ad-hoc。
+IDENTITY="DailyTask Dev"
+if security find-certificate -c "${IDENTITY}" >/dev/null 2>&1; then
+  codesign --force --deep --sign "${IDENTITY}" --keychain "$HOME/Library/Keychains/login.keychain-db" "${APP}" >/dev/null 2>&1 || {
+    echo "固定证书签名失败，退回 ad-hoc。" >&2
+    codesign --force --deep --sign - "${APP}" >/dev/null 2>&1 || true
+  }
+else
+  codesign --force --deep --sign - "${APP}" >/dev/null 2>&1 || {
+    echo "签名失败；没有签名身份时 App 仍可在本机运行，但系统通知可能不弹。" >&2
+  }
+fi
 
 echo "完成：${APP}"
 echo "打开：open \"${APP}\""

@@ -291,6 +291,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var reminderEnabled: Bool
     /// 「隐藏已完成」只是显示开关，关掉 App 再开还记得。
     public var hideCompleted: Bool
+    /// 菜单栏图标后面要不要显示「完成/总数」。
+    public var showMenuBarCount: Bool
+    /// 最近一次做过「今天要做什么」的日期；每天第一次打开先规划。
+    public var lastPlanDay: String?
+    /// 「重要」分组最多放几条未完成任务；超过就不让再加。
+    public var importantLimit: Int
     public var webdav: WebDAVSettings?
 
     public init(
@@ -299,6 +305,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         reminderMinute: Int = 0,
         reminderEnabled: Bool = true,
         hideCompleted: Bool = false,
+        showMenuBarCount: Bool = true,
+        lastPlanDay: String? = nil,
+        importantLimit: Int = 6,
         webdav: WebDAVSettings? = nil
     ) {
         self.dayBoundaryHour = dayBoundaryHour
@@ -306,11 +315,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.reminderMinute = reminderMinute
         self.reminderEnabled = reminderEnabled
         self.hideCompleted = hideCompleted
+        self.showMenuBarCount = showMenuBarCount
+        self.lastPlanDay = lastPlanDay
+        self.importantLimit = importantLimit
         self.webdav = webdav
     }
 
     private enum CodingKeys: String, CodingKey {
-        case dayBoundaryHour, reminderHour, reminderMinute, reminderEnabled, hideCompleted, webdav
+        case dayBoundaryHour, reminderHour, reminderMinute, reminderEnabled, hideCompleted
+        case showMenuBarCount, lastPlanDay, importantLimit, webdav
     }
 
     public init(from decoder: Decoder) throws {
@@ -320,6 +333,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         reminderMinute = try container.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         reminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? true
         hideCompleted = try container.decodeIfPresent(Bool.self, forKey: .hideCompleted) ?? false
+        showMenuBarCount = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarCount) ?? true
+        lastPlanDay = try container.decodeIfPresent(String.self, forKey: .lastPlanDay)
+        importantLimit = min(max(try container.decodeIfPresent(Int.self, forKey: .importantLimit) ?? 6, 1), 50)
         webdav = try container.decodeIfPresent(WebDAVSettings.self, forKey: .webdav)
     }
 

@@ -6,7 +6,7 @@ import DailyTaskKit
 /// AI 客户端把 `DailyTaskMCP` 当命令启动，就能读今天的清单、加任务、勾完成、
 /// 改重要性/项目。写入落在本机数据目录，写完通知正在跑的 App 重新读盘。
 final class MCPServer {
-    static let version = "0.2.2"
+    static let version = "0.3.0"
     private let paths = StorePaths.default
     private let storage = LocalFileStorage()
 
@@ -150,7 +150,9 @@ final class MCPServer {
             let taskGroup = try group(from: arguments["group"])
             return try withStore { store in
                 guard let task = store.task(withID: id) else { throw MCPToolError("找不到这条任务") }
-                store.setGroup(id, to: taskGroup)
+                guard store.setGroup(id, to: taskGroup) else {
+                    throw MCPToolError(store.lastErrorMessage ?? "改分组失败")
+                }
                 notifyApp()
                 return jsonString(taskJSON(store.task(withID: id) ?? task, store: store))
             }

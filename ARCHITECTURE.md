@@ -219,7 +219,15 @@ App 侧处理：
 {"mcpServers":{"daily-task":{"command":"/Users/你的用户名/Applications/DailyTask.app/Contents/MacOS/DailyTaskMCP"}}}
 ```
 
-## 9. 版本检测
+## 9. 每日规划、条数与重要上限
+
+- 每天第一次打开先出 `PlanTodayView`：只列今天还没做完的任务，可加任务、可跳过；完成后把 `settings.lastPlanDay` 记成今天。设置里「今天重新规划」会清掉它。
+- 「关注」不参与 0/N：`TaskStore.progress` 过滤 `.watching`；顶部条数也用同一口径。
+- 菜单栏完成数由 `settings.showMenuBarCount` 控制。
+- `settings.importantLimit`（默认 6）限制某天「重要」未完成任务数：`addTask` 和 `setGroup` 都检查，超了拒绝并给一句「重要任务太多了，请先想清楚」。
+- 签名：`scripts/build-app.sh` 优先用本机自签名证书「DailyTask Dev」（导入一次，钥匙串授权才能跨版本记住），没有就退回 ad-hoc。
+
+## 10. 版本检测
 
 - 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。

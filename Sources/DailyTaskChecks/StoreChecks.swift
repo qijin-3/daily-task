@@ -22,6 +22,8 @@ enum StoreChecks {
         try hideCompletedSurvivesRestart()
         try settingsFileWritten()
         try webdavSyncSettings()
+        try watchingNotCounted()
+        try importantLimit()
         try emptyInputIgnored()
         try sorting()
         try manualOrder()
@@ -261,6 +263,35 @@ enum StoreChecks {
 
         expectEqual(WebDAVSettings(intervalMinutes: 5000).intervalMinutes, 1440, "间隔最多一天")
         expectEqual(WebDAVSettings(intervalMinutes: 0).intervalMinutes, 1, "间隔最少 1 分钟")
+    }
+
+    /// 关注不统计进 0/N。
+    private static func watchingNotCounted() throws {
+        let store = makeStore("2026-12-01")
+        _ = try require(store.addTask(text: "正常一条"))
+        _ = try require(store.addTask(text: "关注一条", defaultGroup: .watching))
+        _ = try require(store.addTask(text: "重要一条", defaultGroup: .important))
+        expectEqual(store.progress(on: Fixtures.day("2026-12-01")).total, 2, "关注不算进总数")
+        expectEqual(store.progress(on: Fixtures.day("2026-12-01")).done, 0)
+    }
+
+    /// 重要任务上限：超了不让加，也不让改上去；做完一条腾出位置。
+    private static func importantLimit() throws {
+        let store = makeStore("2026-12-01")
+        store.updateSettings { $0.importantLimit = 2 }
+        _ = try require(store.addTask(text: "重要 A", defaultGroup: .important))
+        _ = try require(store.addTask(text: "重要 B", defaultGroup: .important))
+
+        expectNil(store.addTask(text: "重要 C", defaultGroup: .important), "超过上限不该加进去")
+        expect(store.lastErrorMessage?.contains("重要任务太多") ?? false, "要提示重要任务太多")
+
+        let normal = try require(store.addTask(text: "普通一条"))
+        expectFalse(store.setGroup(normal.id, to: .important), "满了不该能改成重要")
+        expectEqual(store.task(withID: normal.id)?.group, .normal)
+
+        let first = try require(store.state.tasks.first { $0.group == .important })
+        store.toggleDone(first.id)
+        expect(store.setGroup(normal.id, to: .important), "做完一条后应该能改上去")
     }
 
     // MARK: - 输入
