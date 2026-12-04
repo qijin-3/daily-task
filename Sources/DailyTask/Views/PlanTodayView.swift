@@ -10,6 +10,7 @@ struct PlanTodayView: View {
 
     @State private var draft = ""
     @State private var draftGroup: TaskGroup = .normal
+    @State private var lastAddedID: String?
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -53,10 +54,11 @@ struct PlanTodayView: View {
                 .foregroundStyle(Palette.tertiary)
                 .padding(.vertical, 10)
         } else {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Array(model.planTasks.enumerated()), id: \.element.id) { index, task in
-                        HStack(alignment: .top, spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.planTasks.enumerated()), id: \.element.id) { index, task in
+                            HStack(alignment: .top, spacing: 8) {
                             Circle()
                                 .fill(dotColor(task.group))
                                 .frame(width: 5, height: 5)
@@ -71,12 +73,18 @@ struct PlanTodayView: View {
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(Palette.tertiary)
                             }
-                        }
-                        .padding(.vertical, 7)
-                        if index < model.planTasks.count - 1 {
-                            DashedDivider()
+                            }
+                            .padding(.vertical, 7)
+                            .id(task.id)
+                            if index < model.planTasks.count - 1 {
+                                DashedDivider()
+                            }
                         }
                     }
+                }
+                .onChange(of: lastAddedID) { _, id in
+                    guard let id else { return }
+                    withAnimation { proxy.scrollTo(id, anchor: .bottom) }
                 }
             }
             .frame(maxHeight: 260)
@@ -131,6 +139,8 @@ struct PlanTodayView: View {
         let text = draft
         guard model.addTask(text: text, group: draftGroup) else { return }
         draft = ""
+        // 加完滚到最新一条，别让它躲在列表下面看不见。
+        lastAddedID = model.planTasks.last?.id
     }
 
     private func dotColor(_ group: TaskGroup) -> Color {
