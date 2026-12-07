@@ -49,6 +49,19 @@ struct TaskRowView: View {
                     if let projectName {
                         ProjectTagButton(name: projectName) { onEdit?() }
                     }
+
+                    // 明确的拖动把手：拖它可以换分组/排序。
+                    DragGrip()
+                        .opacity(hovering ? 1 : 0)
+                        .frame(width: 14, height: 20)
+                        .contentShape(Rectangle())
+                        .draggable(task.id) {
+                            Text(task.title)
+                                .font(.system(size: 12))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                        }
+                        .help("拖到别的分组")
                 }
 
                 if task.source == .agent {
@@ -63,6 +76,17 @@ struct TaskRowView: View {
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
+        .background(
+            // 行里的空白处也能拖；按钮和文字在上面，不影响点击。
+            Color.clear
+                .contentShape(Rectangle())
+                .draggable(task.id) {
+                    Text(task.title)
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                }
+        )
         .onHover { hovering = $0 }
         .contextMenu {
             if let onEdit {
@@ -91,6 +115,21 @@ struct TaskRowView: View {
             Divider()
             Button("删除", role: .destructive) { onDelete() }
         }
+    }
+}
+
+/// 三排小点，鼠标移上去才出现；专门用来拖动。
+struct DragGrip: View {
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 2) {
+                    Circle().frame(width: 2, height: 2)
+                    Circle().frame(width: 2, height: 2)
+                }
+            }
+        }
+        .foregroundStyle(Palette.tertiary)
     }
 }
 
