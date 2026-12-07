@@ -89,6 +89,7 @@ final class SyncCoordinator: ObservableObject {
     private var retryAttempt = 0
     private var isSyncing = false
     private var started = false
+    private var applyGeneration = 0
 
     private let debounceInterval: TimeInterval = 5
 
@@ -117,24 +118,45 @@ final class SyncCoordinator: ObservableObject {
     }
 
     /// 设置变了（方式、间隔、地址）就重排定时器；不额外发请求。
+    ///
+    /// 钥匙串可能弹系统授权，读密码放到后台线程，界面不跟着卡住。
     func applySettings(syncOnStart: Bool = false) {
         debounceItem?.cancel()
         retryItem?.cancel()
         timer?.invalidate()
         timer = nil
+        applyGeneration += 1
+        let generation = applyGeneration
 
-        guard let model,
-              let webdav = model.settings.webdav,
-              webdav.enabled,
-              let client = SyncConfiguration.makeClient(settings: model.settings)
-        else {
-            self.client = nil
-            if status == .syncing { return }
-            status = .off
+        guard let model else {
+            client = nil
+            if status != .syncing { status = .off }
+            return
+        }
+        let settings = model.settings
+        guard let webdav = settings.webdav, webdav.enabled else {
+            client = nil
+            if status != .syncing { status = .off }
             return
         }
 
-        self.client = client
+        Swift.Task.detached {
+            let newClient = SyncConfiguration.makeClient(settings: settings)
+            await MainActor.run {
+                guard self.applyGeneration == generation else { return }
+                self.finishApply(client: newClient, webdav: webdav, syncOnStart: syncOnStart)
+            }
+        }
+    }
+
+    private func finishApply(client newClient: WebDAVClient?, webdav: WebDAVSettings, syncOnStart: Bool) {
+        guard let newClient else {
+            client = nil
+            if status != .syncing { status = .off }
+            return
+        }
+
+        client = newClient
         if status == .off { status = .idle }
 
         let interval = TimeInterval(max(webdav.intervalMinutes, 1) * 60)
@@ -228,9 +250,9 @@ final class SyncCoordinator: ObservableObject {
     /// 设置改了之后刷新一下状态文字。
     func refreshStatus() {
         guard let model else { return }
-        if SyncConfiguration.isConfigured(settings: model.settings) {
+        if client != nil {
             if status == .off { status = .idle }
-        } else {
+        } else if model.settings.webdav?.enabled != true {
             status = .off
         }
     }
@@ -238,6 +260,10 @@ final class SyncCoordinator: ObservableObject {
     /// 设置里点了「立即同步」。
     func syncNowFromSettings() {
         retryAttempt = 0
-        syncNow()
+        if client != nil {
+            syncNow()
+        } else {
+            applySettings(syncOnStart: true)
+        }
     }
 }

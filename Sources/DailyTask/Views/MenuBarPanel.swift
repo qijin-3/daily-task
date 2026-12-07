@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import Combine
 import DailyTaskKit
 
@@ -181,10 +182,10 @@ struct MenuBarPanel: View {
             isCollapsed: collapsed,
             onToggle: { model.toggleCollapse(group) }
         )
-        .dropDestination(for: String.self) { items, _ in
-            guard let id = items.first else { return false }
-            model.move(id, to: group, at: tasks.count)
-            return true
+        .onDrop(of: [.plainText], isTargeted: nil) { providers, _ in
+            handleDrop(providers) { id in
+                model.move(id, to: group, at: tasks.count)
+            }
         }
 
         if !collapsed {
@@ -210,11 +211,11 @@ struct MenuBarPanel: View {
                             { self.openProject(projectId) }
                         }
                     )
-                    .dropDestination(for: String.self) { items, location in
-                        guard let id = items.first else { return false }
-                        let after = location.y > 16
-                        model.move(id, to: group, at: after ? index + 1 : index)
-                        return true
+                    .onDrop(of: [.plainText], isTargeted: nil) { providers, location in
+                        handleDrop(providers) { id in
+                            let after = location.y > 16
+                            model.move(id, to: group, at: after ? index + 1 : index)
+                        }
                     }
                     if index < tasks.count - 1 {
                         DashedDivider()
@@ -222,6 +223,16 @@ struct MenuBarPanel: View {
                 }
             }
         }
+    }
+
+    /// 拖过来的任务 id；用老的 onDrop 接口，菜单栏小窗里更稳。
+    private func handleDrop(_ providers: [NSItemProvider], action: @escaping (String) -> Void) -> Bool {
+        guard let provider = providers.first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let id = object as? String else { return }
+            DispatchQueue.main.async { action(id) }
+        }
+        return true
     }
 
     /// 右上角那组：项目 / 记录 / 设置，都用图标。

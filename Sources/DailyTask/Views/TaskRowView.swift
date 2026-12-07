@@ -39,12 +39,7 @@ struct TaskRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
-                        .draggable(task.id) {
-                            Text(task.title)
-                                .font(.system(size: 12))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                        }
+                        .onDrag { NSItemProvider(object: task.id as NSString) }
 
                     if let projectName {
                         ProjectTagButton(name: projectName) { onEdit?() }
@@ -55,12 +50,7 @@ struct TaskRowView: View {
                         .opacity(hovering ? 1 : 0)
                         .frame(width: 14, height: 20)
                         .contentShape(Rectangle())
-                        .draggable(task.id) {
-                            Text(task.title)
-                                .font(.system(size: 12))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                        }
+                        .onDrag { NSItemProvider(object: task.id as NSString) }
                         .help("拖到别的分组")
                 }
 
@@ -80,12 +70,7 @@ struct TaskRowView: View {
             // 行里的空白处也能拖；按钮和文字在上面，不影响点击。
             Color.clear
                 .contentShape(Rectangle())
-                .draggable(task.id) {
-                    Text(task.title)
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                }
+                .onDrag { NSItemProvider(object: task.id as NSString) }
         )
         .onHover { hovering = $0 }
         .contextMenu {
