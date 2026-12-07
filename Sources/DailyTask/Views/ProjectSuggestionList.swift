@@ -54,6 +54,7 @@ struct ProjectSuggestionList: View {
                 )
         )
         .padding(.horizontal, 14)
+        .shadow(color: Color.black.opacity(0.10), radius: 10, y: 3)
     }
 
     private func row(prefix: String, text: String, tint: Color) -> some View {

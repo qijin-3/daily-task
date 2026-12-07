@@ -78,27 +78,6 @@ struct PanelFooter: View {
                 .padding(.bottom, 12)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let token = projectToken {
-                        ProjectSuggestionList(
-                            model: model,
-                            query: token.query,
-                            onPick: { id in
-                                pendingProjectId = id
-                                pendingProjectName = model.projects.first { $0.id == id }?.name
-                                draft = token.base
-                                inputFocused.wrappedValue = true
-                            },
-                            onCreate: { name in
-                                if let id = model.createProject(named: name) {
-                                    pendingProjectId = id
-                                    pendingProjectName = name
-                                    draft = token.base
-                                    inputFocused.wrappedValue = true
-                                }
-                            }
-                        )
-                    }
-
                     if let pendingProjectName {
                         HStack(spacing: 4) {
                             Text("#\(pendingProjectName)")
@@ -120,6 +99,31 @@ struct PanelFooter: View {
                     HStack(spacing: 10) {
                         GroupToggle(selected: $model.selectedGroup)
                         inputField
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if let token = projectToken {
+                            ProjectSuggestionList(
+                                model: model,
+                                query: token.query,
+                                onPick: { id in
+                                    pendingProjectId = id
+                                    pendingProjectName = model.projects.first { $0.id == id }?.name
+                                    draft = token.base
+                                    inputFocused.wrappedValue = true
+                                },
+                                onCreate: { name in
+                                    if let id = model.createProject(named: name) {
+                                        pendingProjectId = id
+                                        pendingProjectName = name
+                                        draft = token.base
+                                        inputFocused.wrappedValue = true
+                                    }
+                                }
+                            )
+                            .frame(width: 300)
+                            .padding(.bottom, 40)
+                            .transition(.opacity)
+                        }
                     }
                 }
                 .padding(.horizontal, 14)
