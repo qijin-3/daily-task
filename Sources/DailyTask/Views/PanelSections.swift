@@ -51,7 +51,11 @@ struct PanelFooter: View {
 
     @State private var draft = ""
     @State private var skipSubmit = false
+    @State private var pendingProjectId: String?
+    @State private var pendingProjectName: String?
     var inputFocused: FocusState<Bool>.Binding
+
+    private var projectToken: ProjectToken.Match? { ProjectToken.trailing(in: draft) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,9 +77,50 @@ struct PanelFooter: View {
                 .padding(.top, 10)
                 .padding(.bottom, 12)
             } else {
-                HStack(spacing: 10) {
-                    GroupToggle(selected: $model.selectedGroup)
-                    inputField
+                VStack(alignment: .leading, spacing: 6) {
+                    if let token = projectToken {
+                        ProjectSuggestionList(
+                            model: model,
+                            query: token.query,
+                            onPick: { id in
+                                pendingProjectId = id
+                                pendingProjectName = model.projects.first { $0.id == id }?.name
+                                draft = token.base
+                                inputFocused.wrappedValue = true
+                            },
+                            onCreate: { name in
+                                if let id = model.createProject(named: name) {
+                                    pendingProjectId = id
+                                    pendingProjectName = name
+                                    draft = token.base
+                                    inputFocused.wrappedValue = true
+                                }
+                            }
+                        )
+                    }
+
+                    if let pendingProjectName {
+                        HStack(spacing: 4) {
+                            Text("#\(pendingProjectName)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(Palette.secondary)
+                            Button {
+                                pendingProjectId = nil
+                                self.pendingProjectName = nil
+                            } label: {
+                                Text("×")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Palette.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            Spacer()
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        GroupToggle(selected: $model.selectedGroup)
+                        inputField
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 10)
@@ -139,9 +184,18 @@ struct PanelFooter: View {
     }
 
     private func submit(group: TaskGroup) {
-        let text = draft
-        guard model.addTask(text: text, group: group) else { return }
+        var text = draft
+        var projectId = pendingProjectId
+        if let token = ProjectToken.trailing(in: text) {
+            if !token.query.isEmpty {
+                projectId = model.projectId(named: token.query) ?? model.createProject(named: token.query)
+            }
+            text = token.base
+        }
+        guard model.addTask(text: text, group: group, projectId: projectId) else { return }
         draft = ""
+        pendingProjectId = nil
+        pendingProjectName = nil
     }
 }
 

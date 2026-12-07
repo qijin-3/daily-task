@@ -4,6 +4,7 @@ import DailyTaskKit
 enum ParserChecks {
     static func run() throws {
         try watchingGroup()
+        try projectToken()
         let plain = try require(TaskTextParser.parse(line: "买牛奶"))
         expectEqual(plain.title, "买牛奶")
         expectEqual(plain.group, .normal, "没选重要性就归正常")
@@ -54,5 +55,17 @@ enum ParserChecks {
 
         let legacy = try JSONCoding.decode(TaskGroup.self, from: Data("\"other\"".utf8))
         expectEqual(legacy, .normal, "旧数据 other 按正常读")
+    }
+
+    private static func projectToken() throws {
+        let m = try require(ProjectToken.trailing(in: "买牛奶 #日常"))
+        expectEqual(m.base, "买牛奶")
+        expectEqual(m.query, "日常")
+        expectNil(ProjectToken.trailing(in: "买牛奶"), "没有 # 就没有项目")
+        expectNil(ProjectToken.trailing(in: "提醒 # 明天"), "中间带空格的不算项目")
+        let empty = try require(ProjectToken.trailing(in: "#"))
+        expectEqual(empty.query, "", "# 后面为空时用来列全部项目")
+        let only = try require(ProjectToken.trailing(in: "#日常"))
+        expectEqual(only.base, "")
     }
 }

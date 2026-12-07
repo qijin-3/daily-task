@@ -203,16 +203,21 @@ final class AppModel: ObservableObject {
 
     /// 输入框回车。group 传 nil 就用输入框旁边选的那一档。
     @discardableResult
-    func addTask(text: String, group: TaskGroup? = nil) -> Bool {
+    func addTask(text: String, group: TaskGroup? = nil, projectId: String? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        guard store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: viewDate) != nil else {
+        guard let task = store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: viewDate) else {
             if let message = store.lastErrorMessage {
                 showToast(message, seconds: 3.4)
             }
             return false
         }
+        if let projectId { store.setProject(task.id, to: projectId) }
         return true
+    }
+
+    func projectId(named name: String) -> String? {
+        store.project(named: name)?.id
     }
 
     func toggle(_ task: TaskItem) {

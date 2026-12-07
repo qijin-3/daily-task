@@ -11,7 +11,11 @@ struct PlanTodayView: View {
     @State private var draft = ""
     @State private var draftGroup: TaskGroup = .normal
     @State private var lastAddedID: String?
+    @State private var pendingProjectId: String?
+    @State private var pendingProjectName: String?
     @FocusState private var inputFocused: Bool
+
+    private var projectToken: ProjectToken.Match? { ProjectToken.trailing(in: draft) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -93,6 +97,46 @@ struct PlanTodayView: View {
 
     private var footer: some View {
         VStack(spacing: 10) {
+            if let token = projectToken {
+                ProjectSuggestionList(
+                    model: model,
+                    query: token.query,
+                    onPick: { id in
+                        pendingProjectId = id
+                        pendingProjectName = model.projects.first { $0.id == id }?.name
+                        draft = token.base
+                        inputFocused = true
+                    },
+                    onCreate: { name in
+                        if let id = model.createProject(named: name) {
+                            pendingProjectId = id
+                            pendingProjectName = name
+                            draft = token.base
+                            inputFocused = true
+                        }
+                    }
+                )
+                .padding(.horizontal, -14)
+            }
+
+            if let pendingProjectName {
+                HStack(spacing: 4) {
+                    Text("#\(pendingProjectName)")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Palette.secondary)
+                    Button {
+                        pendingProjectId = nil
+                        self.pendingProjectName = nil
+                    } label: {
+                        Text("×")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Palette.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                }
+            }
+
             HStack(spacing: 8) {
                 GroupToggle(selected: $draftGroup)
                 TextField("今天要做的事…", text: $draft)
@@ -136,9 +180,18 @@ struct PlanTodayView: View {
     }
 
     private func add() {
-        let text = draft
-        guard model.addTask(text: text, group: draftGroup) else { return }
+        var text = draft
+        var projectId = pendingProjectId
+        if let token = ProjectToken.trailing(in: text) {
+            if !token.query.isEmpty {
+                projectId = model.projectId(named: token.query) ?? model.createProject(named: token.query)
+            }
+            text = token.base
+        }
+        guard model.addTask(text: text, group: draftGroup, projectId: projectId) else { return }
         draft = ""
+        pendingProjectId = nil
+        pendingProjectName = nil
         // 加完滚到最新一条，别让它躲在列表下面看不见。
         lastAddedID = model.planTasks.last?.id
     }

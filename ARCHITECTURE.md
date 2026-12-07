@@ -227,7 +227,13 @@ App 侧处理：
 - `settings.importantLimit`（默认 6）限制某天「重要」未完成任务数：`addTask` 和 `setGroup` 都检查，超了拒绝并给一句「重要任务太多了，请先想清楚」。
 - 签名：`scripts/build-app.sh` 优先用本机自签名证书「DailyTask Dev」（导入一次，钥匙串授权才能跨版本记住），没有就退回 ad-hoc。
 
-## 10. 版本检测
+## 10. 快捷分组与开机自启
+
+- 输入框（清单底部和规划页）打了 `#` 之后，`ProjectToken.trailing` 取末尾那段：列出匹配的分组，可选中；没有匹配时给「新建分组「x」」。
+- 选中后草稿只留标题，分组作为待挂项目在下一次提交时一起写入（`addTask(text:group:projectId:)`）。
+- 开机自启用 `SMAppService.mainApp` 注册登录项；设置里开关，状态为 `requiresApproval` 时提示去系统设置允许。
+
+## 11. 版本检测
 
 - 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。

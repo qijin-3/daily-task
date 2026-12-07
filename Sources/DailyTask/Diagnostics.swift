@@ -21,6 +21,27 @@ enum Diagnostics {
         exit(0)
     }
 
+    /// 排查用：`DailyTask --login-item status|enable|disable` 看/改登录项。
+    static func loginItemIfRequested() {
+        guard let index = CommandLine.arguments.firstIndex(of: "--login-item"),
+              index + 1 < CommandLine.arguments.count
+        else { return }
+        let action = CommandLine.arguments[index + 1]
+        print("status-before：\(LaunchAtLogin.debugStatus)")
+        do {
+            switch action {
+            case "enable": try LaunchAtLogin.set(true)
+            case "disable": try LaunchAtLogin.set(false)
+            default: break
+            }
+        } catch {
+            print("失败：\(error.localizedDescription)")
+            exit(2)
+        }
+        print("status-after：\(LaunchAtLogin.debugStatus)")
+        exit(0)
+    }
+
     /// 排查用：`DailyTask --sync-check` 立刻同步一次，把结果打出来再退出。
     ///
     /// 不弹界面、不看菜单栏，用来确认「钥匙串、地址、目录、权限」哪一步卡住。

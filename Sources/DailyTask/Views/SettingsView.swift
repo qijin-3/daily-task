@@ -10,18 +10,22 @@ struct SettingsScreen: View {
     @ObservedObject private var updates = UpdateChecker.shared
 
     @State private var authorization: UNAuthorizationStatus = .notDetermined
+    @State private var launchEnabled = LaunchAtLogin.isEnabled
+    @State private var launchMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             reminderCard
             boundaryCard
             listCard
+            launchCard
             WebDAVSettingsCard(model: model, sync: sync)
             dataCard
             footerRow
         }
         .onAppear {
             refreshAuthorization()
+            launchEnabled = LaunchAtLogin.isEnabled
         }
     }
 
@@ -144,6 +148,49 @@ struct SettingsScreen: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: - 开机自启
+
+    private var launchCard: some View {
+        SettingsCard(title: "启动") {
+            Toggle(isOn: Binding(
+                get: { launchEnabled },
+                set: { newValue in
+                    do {
+                        try LaunchAtLogin.set(newValue)
+                        launchEnabled = LaunchAtLogin.isEnabled
+                        launchMessage = LaunchAtLogin.needsApproval
+                            ? "还需要去「系统设置 → 通用 → 登录项」里允许一次。"
+                            : nil
+                    } catch {
+                        launchEnabled = LaunchAtLogin.isEnabled
+                        launchMessage = "设置失败：\(error.localizedDescription)"
+                    }
+                }
+            )) {
+                Text("登录 Mac 后自动打开")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.ink)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+
+            if let launchMessage {
+                Text(launchMessage)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Palette.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if LaunchAtLogin.needsApproval {
+                Text("还需要去「系统设置 → 通用 → 登录项」里允许一次。")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Palette.tertiary)
+            }
+
+            Text("只注册登录项，不改系统其他设置。")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Palette.tertiary)
         }
     }
 

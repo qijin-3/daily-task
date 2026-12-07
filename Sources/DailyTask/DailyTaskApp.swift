@@ -13,6 +13,7 @@ struct DailyTaskApp: App {
         PreviewRenderer.renderIfRequested()
         Diagnostics.printIfRequested()
         Diagnostics.syncCheckIfRequested()
+        Diagnostics.loginItemIfRequested()
         Diagnostics.dumpStateIfRequested()
         Diagnostics.checkStatusItemIfRequested()
         Diagnostics.probeStatusIfRequested()
