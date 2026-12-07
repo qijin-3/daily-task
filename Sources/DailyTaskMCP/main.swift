@@ -1,12 +1,12 @@
 import Foundation
 import DailyTaskKit
 
-/// 每日清单的 MCP 服务：stdio + JSON-RPC。
+/// 今日清单（ZenDay）的 MCP 服务：stdio + JSON-RPC。
 ///
 /// AI 客户端把 `DailyTaskMCP` 当命令启动，就能读今天的清单、加任务、勾完成、
 /// 改重要性/项目。写入落在本机数据目录，写完通知正在跑的 App 重新读盘。
 final class MCPServer {
-    static let version = "0.4.1"
+    static let version = "0.5.0"
     private let paths = StorePaths.default
     private let storage = LocalFileStorage()
 
@@ -38,7 +38,7 @@ final class MCPServer {
             result([
                 "protocolVersion": protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "daily-task", "version": Self.version],
+                "serverInfo": ["name": "zen-day", "version": Self.version],
             ], id: id)
 
         case "notifications/initialized", "notifications/cancelled":

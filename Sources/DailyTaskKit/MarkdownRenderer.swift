@@ -109,9 +109,9 @@ public enum MarkdownRenderer {
 
     public static func schemaDocument() -> String {
         """
-        # 每日清单 · 文件说明
+        # 今日清单（ZenDay）· 文件说明
 
-        这个目录是「每日清单」App 同步上来的镜像。本机是唯一正式写入方，agent 只读、只往 `inbox/` 丢新文件。
+        这个目录是「今日清单 ZenDay」同步上来的镜像。本机是唯一正式写入方，agent 只读、只往 `inbox/` 丢新文件。
 
         ## 文件
 

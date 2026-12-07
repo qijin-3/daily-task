@@ -81,7 +81,7 @@ final class WindowManager {
             backing: .buffered,
             defer: false
         )
-        window.title = "每日清单"
+        window.title = "今日清单"
         window.isReleasedWhenClosed = false
         window.center()
         window.contentView = NSHostingView(rootView: MainWindow(model: AppModel.shared, state: mainState))
@@ -97,7 +97,7 @@ final class WindowManager {
             backing: .buffered,
             defer: false
         )
-        window.title = "每日清单"
+        window.title = "今日清单"
         window.isReleasedWhenClosed = false
         window.center()
         window.contentView = hosting
@@ -136,7 +136,7 @@ struct MainWindow: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("每日清单")
+            Text("今日清单")
                 .font(Typo.windowTitle)
                 .foregroundStyle(Palette.ink)
             Spacer()

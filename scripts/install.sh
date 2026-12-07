@@ -8,8 +8,8 @@ scripts/build-app.sh release
 
 TARGET="$HOME/Applications"
 mkdir -p "${TARGET}"
-rm -rf "${TARGET}/DailyTask.app"
-cp -R ".build/DailyTask.app" "${TARGET}/DailyTask.app"
+rm -rf "${TARGET}/DailyTask.app" "${TARGET}/ZenDay.app"
+cp -R ".build/ZenDay.app" "${TARGET}/ZenDay.app"
 
-echo "已安装：${TARGET}/DailyTask.app"
-open "${TARGET}/DailyTask.app"
+echo "已安装：${TARGET}/ZenDay.app"
+open "${TARGET}/ZenDay.app"

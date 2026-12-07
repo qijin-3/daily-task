@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>每日清单 · 需求说明（PRD）</title>
+<title>今日清单 ZenDay · 需求说明（PRD）</title>
 <link rel="stylesheet" href="assets/basecoat.cdn.min.css" />
 <script src="assets/all.min.js" defer></script>
 <style>
@@ -72,7 +72,7 @@
 <div class="wrap">
 
   <p class="kicker">需求说明 · PRD</p>
-  <h1>每日清单</h1>
+  <h1>今日清单 <span class="muted">ZenDay</span></h1>
   <p class="meta"><span>状态：菜单栏版可用，桌面小组件暂缓</span><span>2026-12-03</span><span>v0.4</span><span>工作名，可改</span></p>
 
   <p class="lede">一个住在 Mac 菜单栏里的小工具：随手记下今天要做的事，分成「重要」「正常」「关注」三档，关注的默认收起来；没做完的第二天自动接着来。每天一份清单，随时翻回去看那天做了什么。所有内容存成纯文本，同步到你自己选的 WebDAV 网盘（默认坚果云），你自己的 agent 在另一台机器上能直接读，也能往里加。</p>
@@ -162,7 +162,7 @@
   <details>
     <summary>在页面里展开预览</summary>
     <div>
-      <iframe class="proto-frame" src="prototype/index.html" title="每日清单原型" loading="lazy"></iframe>
+      <iframe class="proto-frame" src="prototype/index.html" title="今日清单原型" loading="lazy"></iframe>
       <p class="note">原型里的数据是假的，用来演示流程；所有同步、提醒都是模拟的，没有真的连坚果云。</p>
       <p class="note">视觉已更新（2026-12-01）：按你给的参考图重做，白底、大号星期加红点、虚线分隔、次要信息变灰。参数见 <code>design.md</code>；原型只演示流程，不再是视觉依据。</p>
     </div>
@@ -291,7 +291,7 @@
       <ul>
         <li>只有你这台 Mac 是正式写入方，agent 只投递新任务。</li>
         <li>同步到得了 5 分钟级就够，不追求秒级。</li>
-        <li>产品名「每日清单」是工作名，你想换随时换。</li>
+        <li>产品名：中文「今日清单」，英文「ZenDay」。</li>
         <li>过去的日子只读，不给改；要能补记的话告诉我。</li>
         <li>提醒默认 21:00，一天一次；具体几点等你说，或者先用默认。</li>
         <li>项目目录还没定，等需求确认后你再给绝对路径。</li>

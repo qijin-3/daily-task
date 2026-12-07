@@ -5,24 +5,26 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleExecutable</key>
-	<string>DailyTask</string>
+	<string>ZenDay</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.jin.dailytask</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>每日清单</string>
+	<string>今日清单</string>
 	<key>CFBundleDisplayName</key>
-	<string>每日清单</string>
+	<string>今日清单</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.1</string>
+	<string>0.5.0</string>
 	<key>CFBundleVersion</key>
-	<string>8</string>
+	<string>9</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<!-- 菜单栏 App：不在 Dock 里出现 -->
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>

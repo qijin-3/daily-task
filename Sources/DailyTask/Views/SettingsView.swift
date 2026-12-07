@@ -245,7 +245,7 @@ struct SettingsScreen: View {
     /// 菜单栏 App 没有 Dock 图标，得给一个明确的退出入口。
     private var footerRow: some View {
         HStack {
-            Button("退出每日清单") {
+            Button("退出今日清单") {
                 NSApp.terminate(nil)
             }
             .buttonStyle(.plain)

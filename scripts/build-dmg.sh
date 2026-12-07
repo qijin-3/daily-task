@@ -6,16 +6,16 @@ cd "$(dirname "$0")/.."
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Support/Info.plist)
 STAGE=".build/dmg-stage"
-DMG=".build/DailyTask-${VERSION}.dmg"
+DMG=".build/ZenDay-${VERSION}.dmg"
 
 scripts/build-app.sh release
 
 rm -rf "${STAGE}" "${DMG}"
 mkdir -p "${STAGE}"
-cp -R ".build/DailyTask.app" "${STAGE}/"
+cp -R ".build/ZenDay.app" "${STAGE}/"
 ln -s /Applications "${STAGE}/Applications"
 
-hdiutil create -volname "DailyTask ${VERSION}" -srcfolder "${STAGE}" -ov -format UDZO "${DMG}" >/dev/null
+hdiutil create -volname "ZenDay ${VERSION}" -srcfolder "${STAGE}" -ov -format UDZO "${DMG}" >/dev/null
 rm -rf "${STAGE}"
 
 echo "完成：${DMG}"

@@ -1,4 +1,4 @@
-# 每日清单
+# 今日清单 ZenDay
 
 macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 WebDAV 网盘（默认坚果云）。
 
@@ -6,7 +6,7 @@ macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 W
 
 ## 下载安装
 
-去 [Releases](https://github.com/qijin-3/daily-task/releases/latest) 下载最新的 `DailyTask-x.y.z.dmg`，双击打开，把「每日清单」拖进「应用程序」。
+去 [Releases](https://github.com/qijin-3/daily-task/releases/latest) 下载最新的 `ZenDay-x.y.z.dmg`，双击打开，把「今日清单」拖进「应用程序」。
 
 自签名 App，首次打开如果被系统拦住，去「系统设置 → 隐私与安全」点「仍要打开」。
 
@@ -32,8 +32,8 @@ macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 W
 ```bash
 swift build          # 编译
 scripts/test.sh      # 单元校验
-scripts/build-app.sh # 打包成 .build/DailyTask.app
-open .build/DailyTask.app
+scripts/build-app.sh # 打包成 .build/ZenDay.app
+open .build/ZenDay.app
 
 # 同步自检（不进界面）
 ./.build/debug/DailyTask --sync-check
@@ -49,7 +49,7 @@ App 里自带一个 MCP 服务，AI 可以读清单、加任务、勾完成、�
 {
   "mcpServers": {
     "daily-task": {
-      "command": "/Users/你的用户名/Applications/DailyTask.app/Contents/MacOS/DailyTaskMCP"
+      "command": "/Users/你的用户名/Applications/ZenDay.app/Contents/MacOS/DailyTaskMCP"
     }
   }
 }

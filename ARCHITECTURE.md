@@ -25,7 +25,7 @@ Support/Info.plist         组装 .app 用
 scripts/                   构建、校验、界面预览、安装、重置数据
 ```
 
-- App 由 `scripts/build-app.sh` 组装成 `.build/DailyTask.app`，ad-hoc 签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
+- App 由 `scripts/build-app.sh` 组装成 `.build/ZenDay.app`，固定证书签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
 - 数据目录：菜单栏版用 `~/Library/Application Support/DailyTask/`。不再用 App Group 容器——macOS 26 上每次替换 ad-hoc 签名的新版本，容器的保护记录会失效，`open()` 一直卡住，App 起不来，其他进程也读不了。小组件暂缓；等有 Xcode 和稳定签名再切回 App Group（见 §7）。
 - 还没做的：`.xcodeproj`、`DailyTaskWidget` target、签名团队、`xcodebuild test`。
 
@@ -204,11 +204,11 @@ App 侧处理：
 
 - `design.md` 尚未生成（要不要把原型里这套视觉提取成设计规范，等用户确认）。
 - 工程初始化：Xcode 工程、Bundle ID、App Group ID、签名团队尚未创建，等执行者建好后补进 `AGENTS.md` 的"运行与检查"。
-- 产品名「每日清单」是工作名，改名前不影响实现。
+- 产品名：中文「今日清单」，英文「ZenDay」；bundle id 仍是 `com.jin.dailytask`。
 
 ## 8. MCP（AI 控制）
 
-- 可执行文件 `DailyTaskMCP` 打包在 `DailyTask.app/Contents/MacOS/`，用 stdio + 行分隔 JSON-RPC 说话（MCP 2024-11-05）。
+- 可执行文件 `DailyTaskMCP` 打包在 `ZenDay.app/Contents/MacOS/`，用 stdio + 行分隔 JSON-RPC 说话（MCP 2024-11-05）。
 - 读写同一个数据目录（`~/Library/Application Support/DailyTask/`），不依赖 App 是否在跑。
 - 工具：`today_summary`、`list_tasks`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
 - 写操作先抢 `.mcp.lock` 文件锁，再走 `TaskStore`，写盘后发 `com.jin.dailytask.reloadFromDisk` 分布式通知；App 收到后 `reloadFromDisk()`，界面刷新并触发一次同步。
@@ -216,7 +216,7 @@ App 侧处理：
 - 配置示例（AI 客户端里填 command）：
 
 ```json
-{"mcpServers":{"daily-task":{"command":"/Users/你的用户名/Applications/DailyTask.app/Contents/MacOS/DailyTaskMCP"}}}
+{"mcpServers":{"daily-task":{"command":"/Users/你的用户名/Applications/ZenDay.app/Contents/MacOS/DailyTaskMCP"}}}
 ```
 
 ## 9. 每日规划、条数与重要上限

@@ -17,7 +17,7 @@
 
 - 单元校验：`scripts/test.sh`（本机没有 XCTest，用包内自带的 `DailyTaskChecks`；通过退出码 0）。
 - 界面自查：`scripts/render-previews.sh`，图片在 `docs/screens/rendered/`。这台机器没有截图权限，界面只能这样看，不能证明"点得动"。
-- 人工项：打开 `.build/DailyTask.app` 亲手走。
+- 人工项：打开 `.build/ZenDay.app` 亲手走。
 
 ## 证据要求
 

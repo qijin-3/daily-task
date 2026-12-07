@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import DailyTaskKit
 
 struct DailyTaskApp: App {
@@ -34,6 +35,16 @@ struct DailyTaskApp: App {
     }
 }
 
+/// 菜单栏图标：用 Logo.svg 生成的模板图，跟随系统深浅色。
+enum MenuBarGlyph {
+    static let image: NSImage? = {
+        guard let image = NSImage(named: "MenuBarIcon") else { return nil }
+        image.isTemplate = true
+        image.size = NSSize(width: 16, height: 16)
+        return image
+    }()
+}
+
 /// 菜单栏上的图标和计数。
 struct MenuBarLabel: View {
     @ObservedObject var model: AppModel
@@ -42,13 +53,19 @@ struct MenuBarLabel: View {
         HStack(spacing: 4) {
             // 菜单栏这一格由系统按模板渲染，自定义字体图标会变成白块，
             // 所以这里保留系统符号；App 里面的图标才用 Phosphor。
-            Image(systemName: model.allDone ? "checkmark.circle.fill" : "checkmark.circle")
+            if let glyph = MenuBarGlyph.image {
+                Image(nsImage: glyph)
+                    .resizable()
+                    .frame(width: 16, height: 16)
+            } else {
+                Image(systemName: model.allDone ? "checkmark.circle.fill" : "checkmark.circle")
+            }
             if model.settings.showMenuBarCount, model.progress.total > 0 {
                 Text("\(model.progress.done)/\(model.progress.total)")
                     .monospacedDigit()
             }
         }
-        .accessibilityLabel("每日清单，今天完成 \(model.progress.done) / \(model.progress.total)")
+        .accessibilityLabel("今日清单，今天完成 \(model.progress.done) / \(model.progress.total)")
     }
 }
 

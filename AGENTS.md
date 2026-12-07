@@ -1,4 +1,4 @@
-# 每日清单（Daily Task）：项目执行入口
+# 今日清单（ZenDay）：项目执行入口
 
 macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，同步到 WebDAV 网盘（默认坚果云），供本机 App 和另一台机器上的 agent 共同读写。
 
@@ -45,7 +45,7 @@ macOS 菜单栏 + 桌面小组件的每日任务工具。数据存纯文本，�
 
 下面的命令都在 2026-12-01 本机跑通过。
 
-- 构建：`swift build`。打成能双击的 App：`scripts/build-app.sh`，产物 `.build/DailyTask.app`；打 dmg：`scripts/build-dmg.sh`，产物 `.build/DailyTask-<版本>.dmg`。
+- 构建：`swift build`。打成能双击的 App：`scripts/build-app.sh`，产物 `.build/ZenDay.app`；打 dmg：`scripts/build-dmg.sh`，产物 `.build/ZenDay-<版本>.dmg`。
 - 单元校验：`scripts/test.sh`（等于 `swift run DailyTaskChecks`）。本机没有 XCTest，所以用包内自带的校验程序；全部通过退出码 0，有失败打印位置。
 - 界面自查（这台机器没有截图权限）：`scripts/render-previews.sh`，图片出在 `docs/screens/rendered/`。
 - 装到本机：`scripts/install.sh`，复制到 `~/Applications` 再打开。要用户明确说装才跑。

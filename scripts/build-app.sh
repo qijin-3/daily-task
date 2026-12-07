@@ -5,14 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-APP_NAME="DailyTask"
+PRODUCT="DailyTask"
+APP_NAME="ZenDay"
 APP=".build/${APP_NAME}.app"
 
 echo "→ 编译（${CONFIG}）"
-swift build -c "${CONFIG}" --product "${APP_NAME}"
+swift build -c "${CONFIG}" --product "${PRODUCT}"
 swift build -c "${CONFIG}" --product DailyTaskMCP
 
-BIN=".build/${CONFIG}/${APP_NAME}"
+BIN=".build/${CONFIG}/${PRODUCT}"
 if [ ! -x "${BIN}" ]; then
   echo "找不到可执行文件：${BIN}" >&2
   exit 1

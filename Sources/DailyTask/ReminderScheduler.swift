@@ -74,7 +74,7 @@ final class ReminderScheduler {
         for plan in plans {
             guard let fireDate = Self.fireDate(for: plan, calendar: store.calendar), fireDate > now else { continue }
             let content = UNMutableNotificationContent()
-            content.title = "每日清单"
+            content.title = "今日清单"
             content.body = plan.text
             content.sound = .default
 
