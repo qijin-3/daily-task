@@ -26,14 +26,14 @@ struct DailyTaskApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarPanel(model: model)
-        } label: {
-            MenuBarLabel(model: model)
+        // 菜单栏图标由 AppDelegate 里的 NSStatusItem 管：左键弹清单，右键出菜单。
+        Settings {
+            EmptyView()
         }
-        .menuBarExtraStyle(.window)
     }
 }
+
+/// 菜单栏上的图标和计数（保留给预览/自检用）。
 
 /// 菜单栏上的图标和计数。
 struct MenuBarLabel: View {

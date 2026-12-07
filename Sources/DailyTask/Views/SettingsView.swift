@@ -265,6 +265,21 @@ struct SettingsScreen: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.accent)
+                Button("立即更新") { updates.installLatest() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .disabled(updates.installState != .idle)
+                switch updates.installState {
+                case .downloading:
+                    Text("正在下载…").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
+                case .installing:
+                    Text("正在安装…").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
+                case .failed(let message):
+                    Text("更新失败：\(message)").font(.system(size: 11)).foregroundStyle(Palette.accent)
+                case .idle:
+                    EmptyView()
+                }
             }
             Button(updates.state == .checking ? "检查中…" : "检查更新") {
                 updates.check(force: true)

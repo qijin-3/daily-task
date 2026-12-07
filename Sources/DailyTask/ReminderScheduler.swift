@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SingleInstanceGuard.listenForActivationRequests()
         RolloverTicker.shared.start(store: AppModel.shared.store, model: AppModel.shared)
         SyncCoordinator.shared.start(model: AppModel.shared)
+        MainActor.assumeIsolated { StatusItemController.shared.start(model: AppModel.shared) }
         listenForMCPWrites()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             UpdateChecker.shared.check()

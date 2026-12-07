@@ -15,9 +15,18 @@ final class UpdateChecker: ObservableObject {
         case failed
     }
 
+    enum InstallState: Equatable {
+        case idle
+        case downloading
+        case installing
+        case failed(String)
+    }
+
     @Published private(set) var latestVersion: String?
     @Published private(set) var releaseURL: URL?
     @Published private(set) var state: CheckState = .idle
+    @Published private(set) var installState: InstallState = .idle
+    private var zipURL: URL?
 
     let currentVersion: String = {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
@@ -49,9 +58,14 @@ final class UpdateChecker: ObservableObject {
                 }
                 let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
                 let html = (object["html_url"] as? String).flatMap(URL.init)
+                let assets = object["assets"] as? [[String: Any]] ?? []
+                let zip = assets.first { asset in
+                    (asset["name"] as? String)?.hasSuffix(".zip") == true
+                }.flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init) }
                 if Self.isNewer(latest, than: self.currentVersion) {
                     self.latestVersion = latest
                     self.releaseURL = html
+                    self.zipURL = zip
                     self.state = .idle
                 } else {
                     self.latestVersion = nil
@@ -60,6 +74,82 @@ final class UpdateChecker: ObservableObject {
                 }
             }
         }.resume()
+    }
+
+    /// 下载新版本、替换 App、自动重开；不用再手动下载安装包。
+    func installLatest() {
+        guard let zipURL else {
+            installState = .failed("这个版本没有可下载的 zip")
+            return
+        }
+        guard installState != .downloading, installState != .installing else { return }
+        installState = .downloading
+
+        URLSession.shared.downloadTask(with: zipURL) { [weak self] temp, response, error in
+            guard let self else { return }
+            guard let temp, error == nil else {
+                DispatchQueue.main.async { self.installState = .failed(error?.localizedDescription ?? "下载失败") }
+                return
+            }
+            DispatchQueue.main.async { self.installState = .installing }
+            self.unpackAndReplace(zip: temp)
+        }.resume()
+    }
+
+    private func unpackAndReplace(zip: URL) {
+        let work = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zenday-update-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let zipCopy = work.appendingPathComponent("update.zip")
+        try? FileManager.default.removeItem(at: zipCopy)
+        do {
+            try FileManager.default.copyItem(at: zip, to: zipCopy)
+        } catch {
+            installState = .failed("下载的文件存不下来")
+            return
+        }
+
+        let unpack = Process()
+        unpack.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        unpack.arguments = ["-x", "-k", zipCopy.path, work.path]
+        do {
+            try unpack.run()
+            unpack.waitUntilExit()
+        } catch {
+            installState = .failed("解压失败")
+            return
+        }
+
+        guard let newApp = (try? FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil))?
+            .first(where: { $0.pathExtension == "app" })
+        else {
+            installState = .failed("压缩包里没有 App")
+            return
+        }
+
+        let current = Bundle.main.bundlePath
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let quote = { (path: String) -> String in
+            "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        let script = """
+        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+        rm -rf \(quote(current))
+        cp -R \(quote(newApp.path)) \(quote(current))
+        xattr -dr com.apple.quarantine \(quote(current)) 2>/dev/null || true
+        rm -rf \(quote(work.path))
+        open \(quote(current))
+        """
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", script]
+        do {
+            try helper.run()
+        } catch {
+            installState = .failed("启动更新脚本失败")
+            return
+        }
+        NSApp.terminate(nil)
     }
 
     /// 只比数字段：0.2.0 < 0.10.0。

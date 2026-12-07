@@ -8,8 +8,8 @@ import DailyTaskKit
 struct MenuBarPanel: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var sync = SyncCoordinator.shared
-
-    @Environment(\.dismiss) private var dismiss
+    /// 菜单栏弹层/清单窗口关闭时调用；不再依赖 SwiftUI 的 dismiss。
+    var onDismiss: () -> Void = {}
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -39,7 +39,7 @@ struct MenuBarPanel: View {
             // 自检：确认 dismiss() 能把弹窗关掉，而且还能再打开。
             if ProcessInfo.processInfo.environment["DAILYTASK_DISMISS_TEST"] == "1" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    dismiss()
+                    onDismiss()
                 }
             }
         }
@@ -264,7 +264,7 @@ struct MenuBarPanel: View {
     /// 不关的话，点完图标小窗会留在原地，得再点一下才消失（用户反馈）。
     private func openMain(_ tab: MainTab) {
         let action = { WindowManager.shared.showMain(tab: tab) }
-        dismiss()
+        onDismiss()
         // 等这一帧把弹窗收起来，再让主窗口拿焦点。
         DispatchQueue.main.async(execute: action)
     }
@@ -278,7 +278,7 @@ struct MenuBarPanel: View {
     /// 右键「编辑…」：先收小窗，再开编辑弹窗。
     private func edit(_ task: TaskItem) {
         let action = { WindowManager.shared.showEdit(task: task) }
-        dismiss()
+        onDismiss()
         DispatchQueue.main.async(execute: action)
     }
 

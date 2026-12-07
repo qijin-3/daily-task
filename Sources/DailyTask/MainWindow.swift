@@ -89,18 +89,21 @@ final class WindowManager {
     }
 
     private func makeListWindow() -> NSWindow {
-        let hosting = NSHostingView(rootView: MenuBarPanel(model: AppModel.shared))
-        let fitting = hosting.fittingSize
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: Metrics.panelWidth, height: max(fitting.height, 260)),
+            contentRect: NSRect(x: 0, y: 0, width: Metrics.panelWidth, height: 320),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
         window.title = "今日清单"
         window.isReleasedWhenClosed = false
-        window.center()
+        let hosting = NSHostingView(rootView: MenuBarPanel(model: AppModel.shared) { [weak window] in
+            window?.close()
+        })
         window.contentView = hosting
+        let fitting = hosting.fittingSize
+        window.setContentSize(NSSize(width: Metrics.panelWidth, height: max(fitting.height, 260)))
+        window.center()
         return window
     }
 }

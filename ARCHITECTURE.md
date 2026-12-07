@@ -233,7 +233,14 @@ App 侧处理：
 - 选中后草稿只留标题，分组作为待挂项目在下一次提交时一起写入（`addTask(text:group:projectId:)`）。
 - 开机自启用 `SMAppService.mainApp` 注册登录项；设置里开关，状态为 `requiresApproval` 时提示去系统设置允许。
 
-## 11. 版本检测
+## 11. 菜单栏与更新
+
+- 菜单栏图标由 `StatusItemController` 用 `NSStatusBar` 自己建：左键弹 `NSPopover`（里面是 `MenuBarPanel`），右键弹 `NSMenu`（打开清单 / 设置 / 重启 / 退出）。不再用 SwiftUI `MenuBarExtra`。
+- 数字和图标在 `AppModel.objectWillChange` 时刷新。
+- 重启：起一个 `/bin/sh` 等当前进程退出后 `open` 同一路径。
+- 一键更新：`UpdateChecker` 从 release 资产里找 `.zip`，下载到临时目录，`ditto -x -k` 解压，起一个脚本等 App 退出后替换 bundle、去 quarantine、重开。
+
+## 12. 版本检测
 
 - 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
