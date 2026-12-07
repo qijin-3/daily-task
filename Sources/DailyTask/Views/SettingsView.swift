@@ -111,16 +111,22 @@ struct SettingsScreen: View {
 
     private var listCard: some View {
         SettingsCard(title: "清单显示") {
-            Toggle(isOn: Binding(
-                get: { model.settings.showMenuBarCount },
-                set: { newValue in model.updateSettings { $0.showMenuBarCount = newValue } }
-            )) {
-                Text("菜单栏显示完成数")
+            HStack(spacing: 8) {
+                Text("菜单栏显示")
                     .font(.system(size: 13))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Palette.secondary)
+                Picker("", selection: Binding(
+                    get: { model.settings.menuBarCountMode },
+                    set: { newValue in model.updateSettings { $0.menuBarCountMode = newValue } }
+                )) {
+                    ForEach(MenuBarCountMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 140)
+                Spacer()
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
 
             HStack(spacing: 8) {
                 Text("重要任务上限")

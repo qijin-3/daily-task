@@ -24,6 +24,7 @@ enum StoreChecks {
         try webdavSyncSettings()
         try watchingNotCounted()
         try importantLimit()
+        try menuBarCountMode()
         try emptyInputIgnored()
         try sorting()
         try manualOrder()
@@ -292,6 +293,19 @@ enum StoreChecks {
         let first = try require(store.state.tasks.first { $0.group == .important })
         store.toggleDone(first.id)
         expect(store.setGroup(normal.id, to: .important), "做完一条后应该能改上去")
+    }
+
+    /// 菜单栏数字：旧开关能迁移，新模式能往返。
+    private static func menuBarCountMode() throws {
+        let off = try JSONCoding.decode(AppSettings.self, from: Data(#"{"showMenuBarCount":false}"#.utf8))
+        expectEqual(off.menuBarCountMode, .hidden, "旧的关闭开关 → 不显示")
+        let on = try JSONCoding.decode(AppSettings.self, from: Data(#"{"showMenuBarCount":true}"#.utf8))
+        expectEqual(on.menuBarCountMode, .progress, "旧的打开开关 → 完成/总数")
+
+        let settings = AppSettings(menuBarCountMode: .remaining)
+        let data = try JSONCoding.encode(settings)
+        let decoded = try JSONCoding.decode(AppSettings.self, from: data)
+        expectEqual(decoded.menuBarCountMode, .remaining, "只显示未完成要能存下来")
     }
 
     // MARK: - 输入

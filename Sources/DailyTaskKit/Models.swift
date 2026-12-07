@@ -283,6 +283,21 @@ public struct WebDAVSettings: Codable, Equatable, Sendable {
     }
 }
 
+/// 菜单栏数字怎么显示。
+public enum MenuBarCountMode: String, Codable, CaseIterable, Sendable {
+    case hidden
+    case progress
+    case remaining
+
+    public var title: String {
+        switch self {
+        case .hidden: return "不显示"
+        case .progress: return "完成/总数"
+        case .remaining: return "只显示未完成"
+        }
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     /// 一天从几点开始算，默认 4 点。
     public var dayBoundaryHour: Int
@@ -291,8 +306,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var reminderEnabled: Bool
     /// 「隐藏已完成」只是显示开关，关掉 App 再开还记得。
     public var hideCompleted: Bool
-    /// 菜单栏图标后面要不要显示「完成/总数」。
-    public var showMenuBarCount: Bool
+    /// 菜单栏图标后面显示什么数字。
+    public var menuBarCountMode: MenuBarCountMode
     /// 最近一次做过「今天要做什么」的日期；每天第一次打开先规划。
     public var lastPlanDay: String?
     /// 「重要」分组最多放几条未完成任务；超过就不让再加。
@@ -305,7 +320,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         reminderMinute: Int = 0,
         reminderEnabled: Bool = true,
         hideCompleted: Bool = false,
-        showMenuBarCount: Bool = true,
+        menuBarCountMode: MenuBarCountMode = .progress,
         lastPlanDay: String? = nil,
         importantLimit: Int = 6,
         webdav: WebDAVSettings? = nil
@@ -315,7 +330,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.reminderMinute = reminderMinute
         self.reminderEnabled = reminderEnabled
         self.hideCompleted = hideCompleted
-        self.showMenuBarCount = showMenuBarCount
+        self.menuBarCountMode = menuBarCountMode
         self.lastPlanDay = lastPlanDay
         self.importantLimit = importantLimit
         self.webdav = webdav
@@ -323,7 +338,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case dayBoundaryHour, reminderHour, reminderMinute, reminderEnabled, hideCompleted
-        case showMenuBarCount, lastPlanDay, importantLimit, webdav
+        case menuBarCountMode, lastPlanDay, importantLimit, webdav
+        case showMenuBarCount
     }
 
     public init(from decoder: Decoder) throws {
@@ -333,7 +349,12 @@ public struct AppSettings: Codable, Equatable, Sendable {
         reminderMinute = try container.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         reminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? true
         hideCompleted = try container.decodeIfPresent(Bool.self, forKey: .hideCompleted) ?? false
-        showMenuBarCount = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarCount) ?? true
+        if let mode = try container.decodeIfPresent(MenuBarCountMode.self, forKey: .menuBarCountMode) {
+            menuBarCountMode = mode
+        } else {
+            let legacy = try container.decodeIfPresent(Bool.self, forKey: .showMenuBarCount) ?? true
+            menuBarCountMode = legacy ? .progress : .hidden
+        }
         lastPlanDay = try container.decodeIfPresent(String.self, forKey: .lastPlanDay)
         importantLimit = min(max(try container.decodeIfPresent(Int.self, forKey: .importantLimit) ?? 6, 1), 50)
         webdav = try container.decodeIfPresent(WebDAVSettings.self, forKey: .webdav)
@@ -341,6 +362,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public var reminderTimeText: String {
         String(format: "%02d:%02d", reminderHour, reminderMinute)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(dayBoundaryHour, forKey: .dayBoundaryHour)
+        try container.encode(reminderHour, forKey: .reminderHour)
+        try container.encode(reminderMinute, forKey: .reminderMinute)
+        try container.encode(reminderEnabled, forKey: .reminderEnabled)
+        try container.encode(hideCompleted, forKey: .hideCompleted)
+        try container.encode(menuBarCountMode, forKey: .menuBarCountMode)
+        try container.encodeIfPresent(lastPlanDay, forKey: .lastPlanDay)
+        try container.encode(importantLimit, forKey: .importantLimit)
+        try container.encodeIfPresent(webdav, forKey: .webdav)
     }
 }
 

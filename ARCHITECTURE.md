@@ -223,7 +223,7 @@ App 侧处理：
 
 - 每天第一次打开先出 `PlanTodayView`：只列今天还没做完的任务，可加任务、可跳过；完成后把 `settings.lastPlanDay` 记成今天。设置里「今天重新规划」会清掉它。
 - 「关注」不参与 0/N：`TaskStore.progress` 过滤 `.watching`；顶部条数也用同一口径。
-- 菜单栏完成数由 `settings.showMenuBarCount` 控制。
+- 菜单栏数字由 `settings.menuBarCountMode` 控制：`hidden` / `progress`（完成/总数）/ `remaining`（只显示未完成）；旧设置里的 `showMenuBarCount` 会自动迁移。
 - `settings.importantLimit`（默认 6）限制某天「重要」未完成任务数：`addTask` 和 `setGroup` 都检查，超了拒绝并给一句「重要任务太多了，请先想清楚」。
 - 签名：`scripts/build-app.sh` 优先用本机自签名证书「DailyTask Dev」（导入一次，钥匙串授权才能跨版本记住），没有就退回 ad-hoc。
 
