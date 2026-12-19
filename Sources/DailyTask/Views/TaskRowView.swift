@@ -208,14 +208,8 @@ struct PastDayRowView: View {
     }
 
     private var trailing: String? {
-        switch item.result {
-        case .carried:
-            guard let to = item.carriedTo else { return nil }
-            return "顺延到 \(to.shortTitle)"
-        case .deleted:
-            return "删掉了"
-        case .done:
-            return nil
-        }
+        // 回看时不再显示顺延去了哪天；删掉的仍留个说明，好懂为什么没做完。
+        if case .deleted = item.result { return "删掉了" }
+        return nil
     }
 }

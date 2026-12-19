@@ -8,9 +8,9 @@ struct CompletionSummaryView: View {
     /// 这个周期做完的条数。
     let done: Int
     /// 对比对象做完的条数；nil 表示没有可比对象，趋势句不显示。
-    let previousDone: Int?
+    var previousDone: Int? = nil
     /// 对比对象的叫法（「昨天」「前一天」「前 7 天」）。
-    let compareLabel: String
+    var compareLabel: String = "前一天"
     /// 这个周期排了几条；nil 不显示。
     var planned: Int? = nil
     /// 总量的说法：清单里看过去某天用「排了」，记录页用「总计」。

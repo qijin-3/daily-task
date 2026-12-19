@@ -161,9 +161,24 @@ struct ProjectDetailScreen: View {
 
     private var tasks: [TaskItem] { model.tasks(projectId: projectId) }
     private var progress: (done: Int, total: Int) { model.progress(projectId: projectId) }
+    private var doneCount: Int { tasks.filter(\.isDone).count }
+    private var visibleTasks: [TaskItem] { showCompleted ? tasks : tasks.filter { !$0.isDone } }
 
     @State private var newTaskText = ""
+    @State private var showCompleted = false
     @FocusState private var newTaskFocused: Bool
+
+    /// 完成 / 隐藏的切换：一个眼睛图标，鼠标悬停有说明，键盘也有无障碍标签。
+    private var completedToggle: some View {
+        Button { showCompleted.toggle() } label: {
+            Icon(icon: .eye, size: 14, color: Palette.secondary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(showCompleted ? "隐藏已完成" : "显示已完成的 \(doneCount) 条")
+        .accessibilityLabel(showCompleted ? "隐藏已完成" : "显示已完成的 \(doneCount) 条")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -186,15 +201,13 @@ struct ProjectDetailScreen: View {
                     .font(Typo.windowTitle)
                     .foregroundStyle(Palette.ink)
                 Spacer()
+                if doneCount > 0 { completedToggle }
                 Text("\(progress.done)/\(progress.total) 完成")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondary)
                     .monospacedDigit()
             }
-
-            ProgressBar(done: progress.done, total: progress.total)
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
             HStack(spacing: 8) {
                 TextField("加一条到「\(title)」…", text: $newTaskText)
@@ -225,9 +238,18 @@ struct ProjectDetailScreen: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
                     .padding(.top, 6)
+            } else if visibleTasks.isEmpty {
+                HStack(spacing: 8) {
+                    Text("都做完了")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(Palette.secondary)
+                    completedToggle
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
             } else {
                 ForEach(TaskGroup.allCases, id: \.self) { group in
-                    let groupTasks = tasks.filter { $0.group == group }
+                    let groupTasks = visibleTasks.filter { $0.group == group }
                     if !groupTasks.isEmpty {
                         GroupHeaderView(
                             group: group,

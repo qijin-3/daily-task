@@ -7,30 +7,26 @@ struct PastDaySection: View {
     @ObservedObject var model: AppModel
     let snapshot: DaySnapshot
 
+    private var groups: [DaySnapshot.HistoryGroup] { snapshot.historyGroups() }
+
     var body: some View {
         AutoSizedScroll {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    CompletionSummaryView(
-                        done: snapshot.done,
-                        previousDone: model.previousDayDone(for: model.viewDate),
-                        compareLabel: "前一天",
-                        planned: snapshot.planned
-                    )
-                    Spacer()
-                    if snapshot.estimated == true {
-                        Text("按任务反推")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(Palette.tertiary)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                CompletionSummaryView(done: snapshot.done)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
 
-                ForEach(Array(snapshot.items.enumerated()), id: \.element.taskId) { index, item in
-                    PastDayRowView(item: item, projectName: projectName(for: item))
-                    if index < snapshot.items.count - 1 {
-                        DashedDivider()
+                ForEach(groups, id: \.title) { group in
+                    GroupHeaderView(
+                        title: group.title,
+                        dotColor: group.isDone ? Palette.secondary : Palette.tertiary,
+                        count: group.items.count
+                    )
+                    ForEach(Array(group.items.enumerated()), id: \.element.taskId) { index, item in
+                        PastDayRowView(item: item, projectName: projectName(for: item))
+                        if index < group.items.count - 1 {
+                            DashedDivider()
+                        }
                     }
                 }
             }
@@ -61,18 +57,13 @@ struct PanelFooter: View {
         VStack(spacing: 0) {
             DashedDivider()
             if model.isPastDay {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("过去的日子只读，改不了。")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.tertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
+                HStack {
+                    Spacer()
                     Button("回到今天") { model.backToToday() }
                         .buttonStyle(.plain)
                         .font(Typo.hint)
                         .foregroundStyle(Palette.accent)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Metrics.headerInset)
                 .padding(.top, 10)
                 .padding(.bottom, 12)

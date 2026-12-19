@@ -20,6 +20,8 @@ enum PhIcon: String {
     /// 完成总结块的趋势箭头。
     case arrowUp = "\u{e08e}"
     case arrowDown = "\u{e03e}"
+    /// 显示 / 隐藏已完成。
+    case eye = "\u{e220}"
 }
 
 enum PhosphorFont {

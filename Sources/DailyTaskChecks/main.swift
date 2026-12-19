@@ -7,6 +7,7 @@ import Foundation
 let groups: [(String, () throws -> Void)] = [
     ("日期边界", DayKeyChecks.run),
     ("跨天顺延与快照", RolloverChecks.run),
+    ("回看分组与排序", HistoryChecks.run),
     ("存储与读写", StoreChecks.run),
     ("一行文字解析", ParserChecks.run),
     ("晚间提醒文案", ReminderChecks.run),

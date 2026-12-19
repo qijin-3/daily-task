@@ -49,10 +49,30 @@ struct ProgressBar: View {
 
 /// 分组标题：一个小圆点 + 组名 + 收起三角，条数右对齐（参考截图 `Inbox    4`）。
 struct GroupHeaderView: View {
-    let group: TaskGroup
+    let title: String
+    let dotColor: Color
     let count: Int
     var isCollapsed: Bool = false
     var onToggle: (() -> Void)?
+
+    init(group: TaskGroup, count: Int, isCollapsed: Bool = false, onToggle: (() -> Void)? = nil) {
+        self.title = group.displayName
+        switch group {
+        case .important: self.dotColor = Palette.accent
+        case .normal: self.dotColor = Palette.secondary
+        case .watching: self.dotColor = Palette.tertiary
+        }
+        self.count = count
+        self.isCollapsed = isCollapsed
+        self.onToggle = onToggle
+    }
+
+    /// 回看用的自定义标题（完成 / 未完成），没有折叠交互。
+    init(title: String, dotColor: Color, count: Int) {
+        self.title = title
+        self.dotColor = dotColor
+        self.count = count
+    }
 
     var body: some View {
         Button {
@@ -60,9 +80,9 @@ struct GroupHeaderView: View {
         } label: {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(dotColor)
+                    .fill(self.dotColor)
                     .frame(width: Metrics.dot, height: Metrics.dot)
-                Text(group.displayName)
+                Text(title)
                     .font(Typo.groupLabel)
                     .tracking(1)
                     .foregroundStyle(Palette.secondary)
@@ -79,15 +99,7 @@ struct GroupHeaderView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(isCollapsed ? "展开「\(group.displayName)」" : "收起「\(group.displayName)」")
-    }
-
-    private var dotColor: Color {
-        switch group {
-        case .important: return Palette.accent
-        case .normal: return Palette.secondary
-        case .watching: return Palette.tertiary
-        }
+        .help(isCollapsed ? "展开「\(title)」" : "收起「\(title)」")
     }
 }
 
