@@ -85,7 +85,7 @@ struct TaskRowView: View {
                     Text(group.displayName).tag(group)
                 }
             }
-            Picker("分组", selection: Binding(
+            Picker("项目", selection: Binding(
                 get: { task.projectId ?? "" },
                 set: { onSetProject($0.isEmpty ? nil : $0) }
             )) {

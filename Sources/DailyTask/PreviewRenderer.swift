@@ -130,12 +130,23 @@ enum PreviewRenderer {
         try render(
             MainWindow(model: settingsModel, state: settingsState),
             name: "12-settings",
-            height: 1040,
+            height: 1200,
             width: 560,
             to: directory
         )
 
-        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13, temp14] {
+        let (editModel, temp15) = try seededModel()
+        if let task = editModel.dayTasks.first {
+            try render(
+                EditTaskView(model: editModel, task: task, onClose: {}),
+                name: "15-edit-task",
+                height: 220,
+                width: 320,
+                to: directory
+            )
+        }
+
+        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13, temp14, temp15] {
             try? FileManager.default.removeItem(at: url)
         }
     }

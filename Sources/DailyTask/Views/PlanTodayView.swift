@@ -43,7 +43,7 @@ struct PlanTodayView: View {
                     .foregroundStyle(Palette.tertiary)
                     .help("今天不再问，直接进清单")
             }
-            Text("\(model.today.displayTitle) \(model.today.weekdayTitle) · 加几条重要的，也可以直接跳过")
+            Text("\(model.today.displayTitle) \(model.today.weekdayTitle) · 把今天要做的事排上，或者直接跳过")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
         }
@@ -53,7 +53,7 @@ struct PlanTodayView: View {
     @ViewBuilder
     private var taskList: some View {
         if model.planTasks.isEmpty {
-            Text("还没有任务。先写一条，或者点「跳过」。")
+            Text("还没有任务。在下面写一条，或者点「跳过」。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Palette.tertiary)
                 .padding(.vertical, 10)
@@ -73,9 +73,7 @@ struct PlanTodayView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             if let name = model.projectName(for: task) {
-                                Text("#\(name)")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Palette.tertiary)
+                                ProjectTag(name: name)
                             }
                             }
                             .padding(.vertical, 7)

@@ -52,23 +52,24 @@ struct WebDAVSettingsCard: View {
                 .font(.system(size: 12.5))
             }
 
-            Picker("同步方式", selection: modeBinding) {
-                ForEach(SyncMode.allCases, id: \.self) { mode in
-                    Text(mode.title).tag(mode)
+            field("同步方式") {
+                Picker("", selection: modeBinding) {
+                    ForEach(SyncMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .font(.system(size: 12))
+                .frame(maxWidth: 220, alignment: .leading)
             }
-            .pickerStyle(.segmented)
-            .font(.system(size: 12))
 
             Text(modeBinding.wrappedValue.detail)
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
 
             if modeBinding.wrappedValue != .manual {
-                HStack(spacing: 8) {
-                    Text("间隔")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Palette.secondary)
+                field("间隔") {
                     Picker("", selection: intervalBinding) {
                         ForEach(intervalChoices, id: \.self) { minutes in
                             Text("\(minutes) 分钟").tag(minutes)
@@ -76,7 +77,6 @@ struct WebDAVSettingsCard: View {
                     }
                     .labelsHidden()
                     .frame(width: 100)
-                    Spacer()
                 }
             }
 
@@ -213,7 +213,7 @@ struct WebDAVSettingsCard: View {
             Text(title)
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.secondary)
-                .frame(width: 44, alignment: .leading)
+                .frame(width: 56, alignment: .leading)
             content()
         }
     }

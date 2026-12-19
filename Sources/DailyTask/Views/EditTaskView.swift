@@ -42,7 +42,7 @@ struct EditTaskView: View {
                 .onSubmit(save)
 
             HStack(spacing: 8) {
-                Text("分组")
+                Text("项目")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Palette.secondary)
                 Picker("", selection: projectBinding) {
@@ -52,8 +52,8 @@ struct EditTaskView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(maxWidth: 190)
-                Button("＋ 新建") {
+                .frame(maxWidth: 170)
+                Button("＋ 新建项目") {
                     creatingProject.toggle()
                     newProjectName = ""
                     if creatingProject {
@@ -68,7 +68,7 @@ struct EditTaskView: View {
 
             if creatingProject {
                 HStack(spacing: 8) {
-                    TextField("新分组名字", text: $newProjectName)
+                    TextField("新项目名字", text: $newProjectName)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 12.5))
                         .focused($newProjectFocused)

@@ -8,12 +8,13 @@ struct RecordScreen: View {
 
     private var days: [DayKey] { model.recentDays }
 
+    /// 这 7 天做完几条。只累加做完的：顺延的任务每天都会再出现，按「排了几条」累加会重复。
     private var weekDone: Int {
         days.reduce(0) { total, day in total + (model.progress(for: day)?.done ?? 0) }
     }
 
-    private var weekPlanned: Int {
-        days.reduce(0) { total, day in total + (model.progress(for: day)?.total ?? 0) }
+    private var hasRecords: Bool {
+        days.contains { (model.progress(for: $0)?.total ?? 0) > 0 }
     }
 
     /// 再往前 7 天做完几条；那几天完全没记录时返回 nil，趋势句不显示。
@@ -31,8 +32,8 @@ struct RecordScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if weekPlanned == 0 {
-                // 完全没用过时，「完成 0 条 · 排了 0 条」是噪音，直接给入口。
+            if !hasRecords {
+                // 完全没用过时不显示「完成 0 条」，直接给入口。
                 Text("还没有记录。在菜单栏清单里排上今天要做的事，这里会慢慢长出来。")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Palette.tertiary)
@@ -40,9 +41,7 @@ struct RecordScreen: View {
                 CompletionSummaryView(
                     done: weekDone,
                     previousDone: previousDone,
-                    compareLabel: "前 7 天",
-                    planned: weekPlanned,
-                    plannedWord: "总计"
+                    compareLabel: "前 7 天"
                 )
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)

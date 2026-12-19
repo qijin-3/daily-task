@@ -1,7 +1,7 @@
 import SwiftUI
 import DailyTaskKit
 
-/// 输入框打了 `#` 之后，在下面列出已有分组；没有匹配就给「新建」。
+/// 输入框打了 `#` 之后，在下面列出已有项目；没有匹配就给「新建」。
 struct ProjectSuggestionList: View {
     @ObservedObject var model: AppModel
     let query: String
@@ -22,7 +22,7 @@ struct ProjectSuggestionList: View {
     var body: some View {
         VStack(spacing: 0) {
             if matches.isEmpty && !showsCreate {
-                Text("还没有分组。输入名字就能新建。")
+                Text("还没有项目。输入名字就能新建。")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Palette.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -39,7 +39,7 @@ struct ProjectSuggestionList: View {
 
             if showsCreate {
                 Button { onCreate(query) } label: {
-                    row(prefix: "＋", text: "新建分组「\(query)」", tint: Palette.accent)
+                    row(prefix: "＋", text: "新建项目「\(query)」", tint: Palette.accent)
                 }
                 .buttonStyle(.plain)
             }

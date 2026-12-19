@@ -120,7 +120,6 @@ final class AppModel: ObservableObject {
     var countedDayTasks: [TaskItem] { visibleDayTasks.filter { $0.group != .watching } }
 
     var listBarText: String {
-        if countedDayTasks.isEmpty { return "都做完了" }
         if hideCompleted {
             return "\(countedDayTasks.count) 条没做完"
         }

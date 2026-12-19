@@ -74,7 +74,7 @@ struct ProjectScreen: View {
             }
 
             if model.projects.isEmpty && model.inboxCount == 0 && !creatingProject {
-                Text("还没有项目。点右上角「＋ 新建项目」，再在任务的编辑弹窗里挂上去。")
+                Text("还没有项目。新建一个，再在任务的编辑弹窗里把它挂上去。")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
             }
@@ -234,19 +234,16 @@ struct ProjectDetailScreen: View {
             .padding(.bottom, 6)
 
             if tasks.isEmpty {
-                Text("这个项目下还没有任务，上面加一条。")
+                Text("这个项目还没有任务，先加一条。")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.tertiary)
                     .padding(.top, 6)
             } else if visibleTasks.isEmpty {
-                HStack(spacing: 8) {
-                    Text("都做完了")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundStyle(Palette.secondary)
-                    completedToggle
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 8)
+                Text("都做完了")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(Palette.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
             } else {
                 ForEach(TaskGroup.allCases, id: \.self) { group in
                     let groupTasks = visibleTasks.filter { $0.group == group }

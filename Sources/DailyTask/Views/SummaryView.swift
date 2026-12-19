@@ -11,10 +11,6 @@ struct CompletionSummaryView: View {
     var previousDone: Int? = nil
     /// 对比对象的叫法（「昨天」「前一天」「前 7 天」）。
     var compareLabel: String = "前一天"
-    /// 这个周期排了几条；nil 不显示。
-    var planned: Int? = nil
-    /// 总量的说法：清单里看过去某天用「排了」，记录页用「总计」。
-    var plannedWord: String = "排了"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -45,19 +41,9 @@ struct CompletionSummaryView: View {
     }
 
     private var trendLine: String? {
-        var parts: [String] = []
-        if let previousDone {
-            if done > previousDone {
-                parts.append("比\(compareLabel)多 \(done - previousDone) 条")
-            } else if done < previousDone {
-                parts.append("比\(compareLabel)少 \(previousDone - done) 条")
-            } else {
-                parts.append("和\(compareLabel)一样多")
-            }
-        }
-        if let planned {
-            parts.append("\(plannedWord) \(planned) 条")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard let previousDone else { return nil }
+        if done > previousDone { return "比\(compareLabel)多 \(done - previousDone) 条" }
+        if done < previousDone { return "比\(compareLabel)少 \(previousDone - done) 条" }
+        return "和\(compareLabel)一样多"
     }
 }

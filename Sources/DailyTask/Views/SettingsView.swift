@@ -143,14 +143,14 @@ struct SettingsScreen: View {
                 .labelsHidden()
                 .frame(width: 90)
                 Spacer()
-                Button("今天重新规划") { model.restartPlanningToday() }
+                Button("重新规划今天") { model.restartPlanningToday() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.accent)
                     .help("下次打开清单时，先出「今天要做什么」")
             }
 
-            Text("「重要」超过上限时再加，会提示先想清楚。改了「今天重新规划」后，下次打开清单先出规划页。")
+            Text("「重要」超过上限时，再加会先提醒你想清楚。点了「重新规划今天」，下次打开清单先出「今天要做什么」页。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)

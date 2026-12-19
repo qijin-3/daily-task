@@ -147,13 +147,14 @@ struct MenuBarPanel: View {
 
     private var startText: String? {
         guard let first = model.startDay else { return nil }
-        return "App 是从 \(first.displayTitle) 开始用的。"
+        return "记录从 \(first.displayTitle) 开始。"
     }
 
     /// 放在「今天」那一行的右边：共几条、已完成几条，后面跟着隐藏/显示已完成。
+    /// 列表空着时（还没排事，或全藏起来只剩「都做完了」）不显示，免得和空态说两遍。
     @ViewBuilder
     private var inlineBar: some View {
-        if !model.isPastDay {
+        if !model.isPastDay, !model.countedDayTasks.isEmpty {
             HStack(spacing: 10) {
                 Text(model.listBarText)
                     .font(Typo.listBar)
