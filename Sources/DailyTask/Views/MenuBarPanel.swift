@@ -7,7 +7,7 @@ import DailyTaskKit
 /// 菜单栏弹出的小窗：一天的清单。
 struct MenuBarPanel: View {
     @ObservedObject var model: AppModel
-    @ObservedObject private var sync = SyncCoordinator.shared
+    @ObservedObject var sync = SyncCoordinator.shared
     /// 菜单栏弹层/清单窗口关闭时调用；不再依赖 SwiftUI 的 dismiss。
     var onDismiss: () -> Void = {}
     @FocusState private var inputFocused: Bool
@@ -15,7 +15,10 @@ struct MenuBarPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.needsPlanToday {
-                PlanTodayView(model: model)
+                DayStartView(
+                    onStart: openPlanning,
+                    onContinue: { model.continueFromYesterday() }
+                )
             } else {
                 header
                 contentArea
@@ -192,7 +195,7 @@ struct MenuBarPanel: View {
         if !collapsed {
             if tasks.isEmpty {
                 if group == .important, !model.hideCompleted {
-                    Text("这一天还没有重要的事。拖一条进来，或者按 ⌘ + 回车 加一条。")
+                    Text("这一天还没有重点。拖一条进来，或者按 ⌘ + 回车 加一条。")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Palette.tertiary)
                         .padding(.vertical, 8)
@@ -234,64 +237,6 @@ struct MenuBarPanel: View {
             DispatchQueue.main.async { action(id) }
         }
         return true
-    }
-
-    /// 右上角那组：项目 / 记录 / 设置，都用图标。
-    private var entries: some View {
-        HStack(spacing: 12) {
-            if sync.status != .off {
-                // 同步出问题时红点就是出口：点了直接去设置页改密码、重试。
-                Button {
-                    openMain(.settings)
-                } label: {
-                    Circle()
-                        .fill(sync.status.isFailure ? Palette.accent : Palette.secondary)
-                        .frame(width: 5, height: 5)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("\(sync.status.text)。点去设置。")
-                .accessibilityLabel("同步状态：\(sync.status.text)")
-            }
-            entryIcon(.folderSimple, help: "项目") { openMain(.projects) }
-            entryIcon(.chartBar, help: "记录") { openMain(.records) }
-            entryIcon(.gear, help: "设置") { openMain(.settings) }
-        }
-    }
-
-    /// 先把这个小窗关掉，再开主窗口。
-    ///
-    /// 不关的话，点完图标小窗会留在原地，得再点一下才消失（用户反馈）。
-    private func openMain(_ tab: MainTab) {
-        let action = { WindowManager.shared.showMain(tab: tab) }
-        onDismiss()
-        // 等这一帧把弹窗收起来，再让主窗口拿焦点。
-        DispatchQueue.main.async(execute: action)
-    }
-
-    /// 点任务行上的项目 tag：打开主窗口项目页，直接进那个项目。
-    private func openProject(_ projectId: String) {
-        WindowManager.shared.mainState.pendingProjectId = projectId
-        openMain(.projects)
-    }
-
-    /// 右键「编辑…」：先收小窗，再开编辑弹窗。
-    private func edit(_ task: TaskItem) {
-        let action = { WindowManager.shared.showEdit(task: task) }
-        onDismiss()
-        DispatchQueue.main.async(execute: action)
-    }
-
-    private func entryIcon(_ icon: PhIcon, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Icon(icon: icon, size: 14, color: Palette.secondary)
-                .frame(width: 18, height: 18)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
     }
 
     // MARK: - 轻提示

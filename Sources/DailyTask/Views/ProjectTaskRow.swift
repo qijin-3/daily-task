@@ -42,7 +42,7 @@ struct ProjectTaskRow: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("点一下切换：重要 → 正常 → 关注")
+                    .help("点一下切换：正常 → 重点 → 关注")
                 }
 
                 metaLine

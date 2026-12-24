@@ -42,7 +42,13 @@ public enum TaskTextParser {
         guard !line.isEmpty else { return nil }
 
         var group = defaultGroup
-        if line.hasPrefix("[重要]") {
+        if line.hasPrefix("[重点]") {
+            group = .important
+            line = String(line.dropFirst("[重点]".count)).trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("【重点】") {
+            group = .important
+            line = String(line.dropFirst("【重点】".count)).trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("[重要]") {
             group = .important
             line = String(line.dropFirst("[重要]".count)).trimmingCharacters(in: .whitespaces)
         } else if line.hasPrefix("【重要】") {

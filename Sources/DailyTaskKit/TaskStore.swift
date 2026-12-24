@@ -12,13 +12,16 @@ public extension Notification.Name {
 
 /// 业务状态的唯一来源。视图只读它、只通过它改数据（FRONTEND「业务状态只有一个来源」）。
 ///
-/// 每次写操作前都会先算一遍顺延，避免「跨天了但没顺延就写」。
+/// 每天只把前一天记成一份快照；没做完的任务留在总清单里，不自动搬进今天。
 public final class TaskStore: ObservableObject {
+    /// 今天要重点做的事最多几条。
+    public static let dailyImportantLimit = 3
+    /// 总清单里没做完的事最多几条。
+    public static let totalOpenLimit = 99
+
     @Published public private(set) var state: AppState
     @Published public private(set) var settings: AppSettings
     @Published public private(set) var lastErrorMessage: String?
-    /// 上一次顺延顺走了几条，界面上用来给一次轻提示。
-    @Published public private(set) var lastCarriedCount: Int = 0
 
     public let paths: StorePaths
     public let calendar: Calendar
@@ -44,32 +47,55 @@ public final class TaskStore: ObservableObject {
             storage: storage,
             calendar: calendar,
             now: now(),
-            boundaryHour: loadedSettings.dayBoundaryHour
+            boundaryHour: loadedSettings.dayBoundaryHour,
+            boundaryMinute: loadedSettings.dayBoundaryMinute
         )
         // 第一次启动就把 state.json 写出来：agent 第一次同步时就能读到，不是空目录。
         if !storage.exists(paths.stateURL) {
             try? persistState()
         }
         rolloverIfNeeded()
+        migrateLegacyStateIfNeeded()
     }
 
     // MARK: - 今天
 
     public var today: DayKey {
-        DayKey.today(now: clock(), boundaryHour: settings.dayBoundaryHour, calendar: calendar)
+        DayKey.today(
+            now: clock(),
+            boundaryHour: settings.dayBoundaryHour,
+            boundaryMinute: settings.dayBoundaryMinute,
+            calendar: calendar
+        )
     }
 
     public func dayKey(for date: Date) -> DayKey {
-        DayKey.today(now: date, boundaryHour: settings.dayBoundaryHour, calendar: calendar)
+        DayKey.today(
+            now: date,
+            boundaryHour: settings.dayBoundaryHour,
+            boundaryMinute: settings.dayBoundaryMinute,
+            calendar: calendar
+        )
     }
 
     // MARK: - 读
 
-    /// 某天的任务（不含已删除），没做完的排前面，顺延天数多的再靠前。
+    /// 排进某一天的任务（不含已删除），没做完的排前面，再按手工顺序。
     public func tasks(on day: DayKey) -> [Task] {
         state.tasks
-            .filter { $0.date == day && $0.status != .deleted }
+            .filter { $0.focusDate == day && $0.status != .deleted }
             .sorted(by: TaskStore.sortRule)
+    }
+
+    /// 总清单：全部没做完的任务（跨天）。已完成的、删掉的不算。
+    public func openTasks() -> [Task] {
+        state.tasks
+            .filter { $0.status == .open }
+            .sorted(by: TaskStore.sortRule)
+    }
+
+    public var totalOpenCount: Int {
+        state.tasks.filter { $0.status == .open }.count
     }
 
     public func progress(on day: DayKey) -> (done: Int, total: Int) {
@@ -119,9 +145,9 @@ public final class TaskStore: ObservableObject {
         return (0..<max(0, count)).map { todayKey.adding(days: -$0, calendar: calendar) }.reversed()
     }
 
-    // MARK: - 顺延
+    // MARK: - 跨天快照
 
-    /// 需要时算一次顺延；已经算过就什么都不做。
+    /// 需要时把过去的日子补成快照；已经算过就什么都不做。任务本身不动。
     @discardableResult
     public func rolloverIfNeeded() -> Bool {
         let todayKey = today
@@ -135,7 +161,6 @@ public final class TaskStore: ObservableObject {
         )
         guard outcome.didRollover else { return false }
         state = outcome.state
-        lastCarriedCount = outcome.carriedTaskCount
         do {
             for snapshot in outcome.snapshots {
                 try write(snapshot: snapshot)
@@ -148,6 +173,32 @@ public final class TaskStore: ObservableObject {
         return true
     }
 
+    /// 旧版把没做完的全挪到今天。升级时先照旧留好昨天的快照，再把这些
+    /// 没做完的放回总清单，并把今天重新变成「第一次安排」。
+    private func migrateLegacyStateIfNeeded() {
+        guard state.version < AppState.currentVersion else { return }
+        var migrated = state
+        let day = today
+        for index in migrated.tasks.indices where migrated.tasks[index].status == .open {
+            // 未来提前排好的保留；今天和更早的未完成项都先放回总清单。
+            if let focusDate = migrated.tasks[index].focusDate, focusDate <= day {
+                migrated.tasks[index].focusDate = nil
+            }
+        }
+        migrated.version = AppState.currentVersion
+        state = migrated
+        if settings.lastPlanDay != nil {
+            settings.lastPlanDay = nil
+            persistSettings()
+        }
+        do {
+            try persistState()
+        } catch {
+            report(error)
+        }
+        notifyChange()
+    }
+
     // MARK: - 写
 
     @discardableResult
@@ -158,6 +209,7 @@ public final class TaskStore: ObservableObject {
         source: TaskSource = .me
     ) -> Task? {
         rolloverIfNeeded()
+        lastErrorMessage = nil
         // 界面输入不再从 # 里认项目；项目在编辑弹窗里选，agent 投递仍走文本协议。
         guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
             return nil
@@ -173,19 +225,24 @@ public final class TaskStore: ObservableObject {
         source: TaskSource = .me
     ) -> Task? {
         rolloverIfNeeded()
+        lastErrorMessage = nil
         let targetDay = date ?? today
         guard targetDay >= today else {
             lastErrorMessage = "过去的日子只读，任务只能记到今天或以后。"
             return nil
         }
+        guard totalOpenCount < TaskStore.totalOpenLimit else {
+            lastErrorMessage = "清单最多放 \(TaskStore.totalOpenLimit) 条没做完的事，先完成或删掉几条。"
+            return nil
+        }
         if parsed.group == .important,
-           openImportantCount(on: targetDay) >= settings.importantLimit {
-            lastErrorMessage = "重要任务太多了（最多 \(settings.importantLimit) 条），请先想清楚再加。"
+           openImportantCount(on: targetDay) >= TaskStore.dailyImportantLimit {
+            lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
             return nil
         }
         let projectId = parsed.projectName.flatMap { ensureProject(named: $0)?.id }
         let nextSort = (state.tasks
-            .filter { $0.date == targetDay && $0.group == parsed.group && $0.status != .deleted }
+            .filter { $0.focusDate == targetDay && $0.group == parsed.group && $0.status != .deleted }
             .map(\.sort)
             .max() ?? -1) + 1
         let task = Task(
@@ -194,6 +251,7 @@ public final class TaskStore: ObservableObject {
             group: parsed.group,
             projectId: projectId,
             date: targetDay,
+            focusDate: targetDay,
             sort: nextSort,
             createdAt: clock(),
             source: source
@@ -203,12 +261,18 @@ public final class TaskStore: ObservableObject {
         return task
     }
 
-    public func toggleDone(_ id: String) {
+    @discardableResult
+    public func toggleDone(_ id: String) -> Bool {
         rolloverIfNeeded()
-        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return }
+        lastErrorMessage = nil
+        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
         var task = state.tasks[index]
-        guard task.status != .deleted else { return }
+        guard task.status != .deleted else { return false }
         if task.status == .done {
+            guard totalOpenCount < TaskStore.totalOpenLimit else {
+                lastErrorMessage = "清单最多放 \(TaskStore.totalOpenLimit) 条没做完的事，先完成或删掉几条。"
+                return false
+            }
             task.status = .open
             task.doneAt = nil
         } else {
@@ -217,17 +281,21 @@ public final class TaskStore: ObservableObject {
         }
         state.tasks[index] = task
         save()
+        return true
     }
 
     @discardableResult
     public func setGroup(_ id: String, to group: TaskGroup) -> Bool {
         rolloverIfNeeded()
+        lastErrorMessage = nil
         guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
         guard state.tasks[index].group != group else { return true }
         if group == .important,
            state.tasks[index].status != .done,
-           openImportantCount(on: state.tasks[index].date) >= settings.importantLimit {
-            lastErrorMessage = "重要任务太多了（最多 \(settings.importantLimit) 条），请先想清楚。"
+           let focusDate = state.tasks[index].focusDate,
+           focusDate >= today,
+           openImportantCount(on: focusDate) >= TaskStore.dailyImportantLimit {
+            lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
             return false
         }
         state.tasks[index].group = group
@@ -235,9 +303,65 @@ public final class TaskStore: ObservableObject {
         return true
     }
 
-    /// 某天还没做完的「重要」任务数；上限按这个算。
+    /// 某天排进清单、还没做完的「重点」任务数；每天的上限按这个算。
     public func openImportantCount(on day: DayKey) -> Int {
-        state.tasks.filter { $0.date == day && $0.group == .important && $0.status == .open }.count
+        state.tasks.filter { $0.focusDate == day && $0.group == .important && $0.status == .open }.count
+    }
+
+    /// 把一条任务排进某天的清单；传 nil 表示只留在总清单里。
+    @discardableResult
+    public func setFocus(_ id: String, on day: DayKey?) -> Bool {
+        rolloverIfNeeded()
+        lastErrorMessage = nil
+        guard let index = state.tasks.firstIndex(where: { $0.id == id }),
+              state.tasks[index].status != .deleted else { return false }
+        if state.tasks[index].focusDate == day { return true }
+        if let day {
+            guard day >= today else {
+                lastErrorMessage = "过去的日子只读，只能排今天或以后。"
+                return false
+            }
+            if state.tasks[index].group == .important,
+               state.tasks[index].status == .open,
+               openImportantCount(on: day) >= TaskStore.dailyImportantLimit {
+                lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
+                return false
+            }
+        }
+        state.tasks[index].focusDate = day
+        save()
+        return true
+    }
+
+    /// 把昨天排进清单、还没做完的事，再排进今天。重点最多带 3 个。
+    @discardableResult
+    public func continueYesterdayFocus() -> (moved: Int, droppedImportant: Int) {
+        rolloverIfNeeded()
+        lastErrorMessage = nil
+        let yesterday = today.adding(days: -1, calendar: calendar)
+        let candidates = state.tasks
+            .filter { $0.focusDate == yesterday && $0.status == .open }
+            .sorted { left, right in
+                if left.group != right.group { return left.group.sortOrder < right.group.sortOrder }
+                return TaskStore.sortRule(left, right)
+            }
+        var important = openImportantCount(on: today)
+        var moved = 0
+        var dropped = 0
+        for task in candidates {
+            if task.group == .important {
+                guard important < TaskStore.dailyImportantLimit else {
+                    dropped += 1
+                    continue
+                }
+                important += 1
+            }
+            guard let index = state.tasks.firstIndex(where: { $0.id == task.id }) else { continue }
+            state.tasks[index].focusDate = today
+            moved += 1
+        }
+        if moved > 0 { save() }
+        return (moved, dropped)
     }
 
     /// 改任务所属项目；nil 表示收回收集箱。
@@ -272,13 +396,24 @@ public final class TaskStore: ObservableObject {
     /// 拖动排序：把某条挪到目标分组第 index 位（index 超出就放末尾）。
     ///
     /// 落到另一组就等于改重要性。
-    public func moveTask(_ id: String, toGroup group: TaskGroup, at index: Int) {
+    @discardableResult
+    public func moveTask(_ id: String, toGroup group: TaskGroup, at index: Int) -> Bool {
         rolloverIfNeeded()
-        guard let movedIndex = state.tasks.firstIndex(where: { $0.id == id }) else { return }
-        let day = state.tasks[movedIndex].date
+        lastErrorMessage = nil
+        guard let movedIndex = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
+        let day = state.tasks[movedIndex].focusDate
+        if group == .important,
+           state.tasks[movedIndex].group != .important,
+           state.tasks[movedIndex].status == .open,
+           let day,
+           day >= today,
+           openImportantCount(on: day) >= TaskStore.dailyImportantLimit {
+            lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
+            return false
+        }
 
         var orderedIDs = state.tasks
-            .filter { $0.date == day && $0.status != .deleted && $0.group == group && $0.id != id }
+            .filter { $0.focusDate == day && $0.status != .deleted && $0.group == group && $0.id != id }
             .sorted(by: TaskStore.sortRule)
             .map(\.id)
         let clamped = max(0, min(index, orderedIDs.count))
@@ -291,15 +426,23 @@ public final class TaskStore: ObservableObject {
             }
         }
         save()
+        return true
     }
 
     /// 撤销软删除，界面上「撤销」用。
-    public func restoreTask(_ id: String) {
+    @discardableResult
+    public func restoreTask(_ id: String) -> Bool {
         rolloverIfNeeded()
-        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return }
-        guard state.tasks[index].status == .deleted else { return }
+        lastErrorMessage = nil
+        guard let index = state.tasks.firstIndex(where: { $0.id == id }) else { return false }
+        guard state.tasks[index].status == .deleted else { return false }
+        guard totalOpenCount < TaskStore.totalOpenLimit else {
+            lastErrorMessage = "清单最多放 \(TaskStore.totalOpenLimit) 条没做完的事，先完成或删掉几条。"
+            return false
+        }
         state.tasks[index].status = .open
         save()
+        return true
     }
 
     @discardableResult
@@ -343,7 +486,8 @@ public final class TaskStore: ObservableObject {
             storage: storage,
             calendar: calendar,
             now: clock(),
-            boundaryHour: loadedSettings.dayBoundaryHour
+            boundaryHour: loadedSettings.dayBoundaryHour,
+            boundaryMinute: loadedSettings.dayBoundaryMinute
         )
         settings = loadedSettings
         state = loadedState
@@ -396,7 +540,6 @@ public final class TaskStore: ObservableObject {
     static func sortRule(_ lhs: Task, _ rhs: Task) -> Bool {
         if lhs.isDone != rhs.isDone { return !lhs.isDone }
         if lhs.sort != rhs.sort { return lhs.sort < rhs.sort }
-        if lhs.carried != rhs.carried { return lhs.carried > rhs.carried }
         return lhs.createdAt < rhs.createdAt
     }
 
@@ -407,13 +550,21 @@ public final class TaskStore: ObservableObject {
         storage: FileStorage,
         calendar: Calendar,
         now: Date,
-        boundaryHour: Int
+        boundaryHour: Int,
+        boundaryMinute: Int = 0
     ) -> AppState {
         if let data = try? storage.read(paths.stateURL),
            let decoded = try? JSONCoding.decode(AppState.self, from: data) {
             return decoded
         }
-        return AppState(lastRollover: DayKey.today(now: now, boundaryHour: boundaryHour, calendar: calendar))
+        return AppState(
+            lastRollover: DayKey.today(
+                now: now,
+                boundaryHour: boundaryHour,
+                boundaryMinute: boundaryMinute,
+                calendar: calendar
+            )
+        )
     }
 
     static func loadSettings(paths: StorePaths, storage: FileStorage) -> AppSettings {

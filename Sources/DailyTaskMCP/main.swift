@@ -6,7 +6,7 @@ import DailyTaskKit
 /// AI 客户端把 `DailyTaskMCP` 当命令启动，就能读今天的清单、加任务、勾完成、
 /// 改重要性/项目。写入落在本机数据目录，写完通知正在跑的 App 重新读盘。
 final class MCPServer {
-    static let version = "0.6.0"
+    static let version = "0.9.0"
     private let paths = StorePaths.default
     private let storage = LocalFileStorage()
 
@@ -104,6 +104,16 @@ final class MCPServer {
                 ])
             }
 
+        case "list_unfinished":
+            return try withStore { store in
+                let tasks = store.openTasks()
+                return jsonString([
+                    "total": tasks.count,
+                    "limit": TaskStore.totalOpenLimit,
+                    "tasks": tasks.map { taskJSON($0, store: store) },
+                ])
+            }
+
         case "add_task":
             let title = (arguments["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw MCPToolError("title 不能为空") }
@@ -128,7 +138,9 @@ final class MCPServer {
             return try withStore { store in
                 guard let task = store.task(withID: id) else { throw MCPToolError("找不到这条任务") }
                 if !task.isDone {
-                    store.toggleDone(id)
+                    guard store.toggleDone(id) else {
+                        throw MCPToolError(store.lastErrorMessage ?? "完成失败")
+                    }
                     notifyApp()
                 }
                 return jsonString(taskJSON(store.task(withID: id) ?? task, store: store))
@@ -139,7 +151,9 @@ final class MCPServer {
             return try withStore { store in
                 guard let task = store.task(withID: id) else { throw MCPToolError("找不到这条任务") }
                 if task.isDone {
-                    store.toggleDone(id)
+                    guard store.toggleDone(id) else {
+                        throw MCPToolError(store.lastErrorMessage ?? "恢复失败")
+                    }
                     notifyApp()
                 }
                 return jsonString(taskJSON(store.task(withID: id) ?? task, store: store))
@@ -244,6 +258,7 @@ final class MCPServer {
             "group": task.group.rawValue,
             "status": task.status.rawValue,
             "date": task.date.rawValue,
+            "focusDate": task.focusDate?.rawValue ?? NSNull(),
             "carried": task.carried,
             "source": task.source.rawValue,
         ]
@@ -307,6 +322,11 @@ final class MCPServer {
                     "include_done": ["type": "boolean", "description": "默认 true"],
                 ],
             ],
+        ],
+        [
+            "name": "list_unfinished",
+            "description": "列出总清单里所有没做完的（跨天，最多 99 条）。只想看今天要做的，用 today_summary 或 list_tasks。",
+            "inputSchema": ["type": "object", "properties": [:]],
         ],
         [
             "name": "add_task",

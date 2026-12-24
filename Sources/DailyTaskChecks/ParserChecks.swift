@@ -49,9 +49,9 @@ enum ParserChecks {
         let fullWidth = try require(TaskTextParser.parse(line: "【关注】看看新框架"))
         expectEqual(fullWidth.group, .watching)
 
-        expectEqual(TaskGroup.important.next, .normal)
-        expectEqual(TaskGroup.normal.next, .watching)
-        expectEqual(TaskGroup.watching.next, .important, "关注之后绕回重要")
+        expectEqual(TaskGroup.normal.next, .important, "默认正常，点一下变重点")
+        expectEqual(TaskGroup.important.next, .watching)
+        expectEqual(TaskGroup.watching.next, .normal, "关注之后绕回正常")
 
         let legacy = try JSONCoding.decode(TaskGroup.self, from: Data("\"other\"".utf8))
         expectEqual(legacy, .normal, "旧数据 other 按正常读")

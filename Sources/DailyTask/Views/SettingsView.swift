@@ -98,6 +98,24 @@ struct SettingsScreen: View {
         )
     }
 
+    private var boundaryTime: Binding<Date> {
+        Binding(
+            get: {
+                var components = DateComponents()
+                components.hour = model.settings.dayBoundaryHour
+                components.minute = model.settings.dayBoundaryMinute
+                return Calendar.current.date(from: components) ?? Date()
+            },
+            set: { newValue in
+                let components = Calendar.current.dateComponents([.hour, .minute], from: newValue)
+                model.updateSettings {
+                    $0.dayBoundaryHour = components.hour ?? 4
+                    $0.dayBoundaryMinute = components.minute ?? 0
+                }
+            }
+        )
+    }
+
     private var authorizationText: String {
         switch authorization {
         case .authorized, .provisional, .ephemeral: return "通知权限：已允许"
@@ -129,28 +147,21 @@ struct SettingsScreen: View {
             }
 
             HStack(spacing: 8) {
-                Text("重要任务上限")
+                Text("每天的重点最多 \(TaskStore.dailyImportantLimit) 个")
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.secondary)
-                Picker("", selection: Binding(
-                    get: { model.settings.importantLimit },
-                    set: { newValue in model.updateSettings { $0.importantLimit = newValue } }
-                )) {
-                    ForEach([3, 6, 8, 10, 12, 15, 20], id: \.self) { limit in
-                        Text("\(limit) 条").tag(limit)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 90)
                 Spacer()
-                Button("重新规划今天") { model.restartPlanningToday() }
+                Button("重新安排今天") {
+                    model.reopenPlanning()
+                    WindowManager.shared.showPlanning()
+                }
                     .buttonStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.accent)
-                    .help("下次打开清单时，先出「今天要做什么」")
+                    .help("打开两列安排窗口，重新挑今天要做的")
             }
 
-            Text("「重要」超过上限时，再加会先提醒你想清楚。点了「重新规划今天」，下次打开清单先出「今天要做什么」页。")
+            Text("没做完的事留在总清单里，不会自动排进下一天。总清单最多放 \(TaskStore.totalOpenLimit) 条未完成。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -203,21 +214,18 @@ struct SettingsScreen: View {
     // MARK: - 边界小时
 
     private var boundaryCard: some View {
-        SettingsCard(title: "新的一天从几点开始") {
+        SettingsCard(title: "新的一天开始时间") {
             HStack(spacing: 8) {
-                Picker("", selection: Binding(
-                    get: { model.settings.dayBoundaryHour },
-                    set: { newValue in model.updateSettings { $0.dayBoundaryHour = newValue } }
-                )) {
-                    ForEach(0...6, id: \.self) { hour in
-                        Text("凌晨 \(hour) 点").tag(hour)
-                    }
-                }
+                Text("每天")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
+                DatePicker("", selection: boundaryTime, displayedComponents: .hourAndMinute)
                 .labelsHidden()
-                .frame(width: 110)
+                .datePickerStyle(.stepperField)
+                .frame(width: 96)
                 Spacer()
             }
-            Text("默认凌晨 4 点。在那之前记的事，还算前一天。")
+            Text("到点会自动弹出今天的安排，也算新的一天开始。在那之前记的事还算前一天。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
         }

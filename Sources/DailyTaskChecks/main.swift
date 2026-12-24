@@ -6,7 +6,9 @@ import Foundation
 /// 全部通过退出码 0；有失败退出码 1，并把失败位置打印出来。
 let groups: [(String, () throws -> Void)] = [
     ("日期边界", DayKeyChecks.run),
-    ("跨天顺延与快照", RolloverChecks.run),
+    ("跨天与快照", RolloverChecks.run),
+    ("每天先安排与总清单", PlanChecks.run),
+    ("开始时间与安排弹窗", TimingChecks.run),
     ("回看分组与排序", HistoryChecks.run),
     ("存储与读写", StoreChecks.run),
     ("一行文字解析", ParserChecks.run),

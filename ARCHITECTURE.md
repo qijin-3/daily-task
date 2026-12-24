@@ -5,10 +5,10 @@
 ## 1. 形态
 
 - 一个 Xcode 工程，三个 target：
-  - `DailyTask`：菜单栏 App（`MenuBarExtra`），点开是清单窗口；同时提供项目视图、记录、设置。
+  - `DailyTask`：菜单栏 App（`NSStatusItem` 弹小窗），点开是清单窗口；同时提供项目视图、记录、设置。
   - `DailyTaskWidget`：WidgetKit 扩展，桌面上看今天 + 点勾。**暂缓（2026-12-01）**：本机没有 Xcode，用户确认先只做菜单栏，等 Xcode 到位再补；Kit 与数据格式不用改。
-  - `DailyTaskKit`：App 与 Widget 共用的本地 Swift Package（模型、存储、顺延、文本编解码、WebDAV 客户端）。不依赖 SwiftUI，可单测。
-- 最低系统：macOS 14（桌面小组件与交互式小组件都要求 14；`MenuBarExtra` 要求 13）。用户机器是 macOS 26/27，按 14 编译即可。
+  - `DailyTaskKit`：App 与 Widget 共用的本地 Swift Package（模型、存储、跨天快照、文本编解码、WebDAV 客户端）。不依赖 SwiftUI，可单测。
+- 最低系统：macOS 14（桌面小组件与交互式小组件都要求 14）。用户机器是 macOS 26/27，按 14 编译即可。
 - 分发：自签名，装在本机。不进 App Store，不做沙盒限制之外的额外隔离。Widget 需要 App Group 才能读到同一份数据。
 - 依赖方向：`DailyTask` → `DailyTaskKit` ← `DailyTaskWidget`。Kit 里不出现 `import SwiftUI`。
 
@@ -18,7 +18,7 @@
 
 ```
 Package.swift
-Sources/DailyTaskKit/      共享库：模型、存储、顺延、快照、文本协议、WebDAV
+Sources/DailyTaskKit/      共享库：模型、存储、快照、文本协议、WebDAV
 Sources/DailyTask/         菜单栏 App（SwiftUI，不含业务规则）
 Sources/DailyTaskChecks/   单元校验程序（本机没有 XCTest）
 Support/Info.plist         组装 .app 用
@@ -53,7 +53,7 @@ backup/                    同步覆盖前的远端旧版
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-01T21:03:00+08:00",
   "lastRollover": "2026-12-01",
   "device": "jin-mac",
@@ -67,6 +67,7 @@ backup/                    同步覆盖前的远端旧版
       "group": "important",
       "projectId": "p_daily",
       "date": "2026-12-01",
+      "focusDate": "2026-12-01",
       "originDate": "2026-11-29",
       "carried": 2,
       "status": "open",
@@ -80,11 +81,21 @@ backup/                    同步覆盖前的远端旧版
 
 - `group`：`important` | `normal` | `watching`（重要 / 正常 / 关注）。旧数据里的 `other` 读成 `normal`，下次保存会写成新值。界面上「关注」默认收起。
 - `projectId`：可空，空的任务归「收集箱」。
-- `date`：任务当前所在的那一天，顺延时改这个字段。
-- `carried`：已经顺延过几次。
+- `date`：任务加入总清单的那一天，加入后不再改。
+- `focusDate`：排进哪一天的清单；`null` 表示只在总清单里，不占某一天。每天第一次安排时，选中的任务写入今天。
+- `originDate`：第一次出现的那一天。
+- `carried`：旧版自动顺延的次数，只读保留；新版不再改它，也不再显示「顺延 N 天」。
 - `status`：`open` | `done` | `deleted`。删除是软删，保留 `deleted` 便于排查，界面上不显示。
 - `source`：`me` | `agent`，界面据此标注「来自 agent」。
 - `id` 一旦生成就不再变，agent 靠它指代某一条。
+
+### 2.2.1 总清单与每日上限
+
+- 总清单 = 全部 `status == "open"` 的任务，跨天累计，最多 **99** 条。到 99 后 `addTask` 拒绝并给一句人话。
+- 每天的清单 = `focusDate == 当天` 的任务（已删除的不算）。只显示这些，过去的未完成项不会自动出现。
+- 每天排进清单、还没做完的 `important`（界面上叫「重点」）最多 **3** 个。`addTask` 和 `setGroup` 都按 `focusDate` 检查。
+- 总清单里 `important` 的数量不限：不同天、或没排进某天的，都各算各的。
+- 每天重点上限是规则，不是设置项。旧 `settings.json` 里的 `importantLimit` 不再读取。
 
 ### 2.3 days/YYYY-MM-DD.json
 
@@ -93,17 +104,17 @@ backup/                    同步覆盖前的远端旧版
 ```json
 {
   "date": "2026-12-01",
-  "planned": 7,
+  "planned": 2,
   "done": 2,
   "items": [
     { "taskId": "t_20261201_01", "title": "回邮件给张总", "group": "important", "projectId": "p_daily", "result": "done" },
-    { "taskId": "t_20261129_7f3a", "title": "交报销单", "group": "important", "projectId": "p_daily", "result": "carried", "carriedTo": "2026-12-02", "carriedDays": 3 }
+    { "taskId": "t_20261201_02", "title": "交报销单", "group": "important", "projectId": "p_daily", "result": "carried" }
   ]
 }
 ```
 
-- `result`：`done` | `carried` | `deleted`。
-- `carriedDays`：到那天为止**累计**顺延了几天。按上面的例子实现（任务 `carried` 是 2、次日快照里 `carriedDays` 是 3），校验见 `DailyTaskChecks`。
+- `result`：`done` | `carried` | `deleted`。新版里 `carried` 只表示「那天排过、没做完」，不再表示自动顺延到第二天。
+- 旧快照里的 `carriedTo` / `carriedDays` 还读得懂，不再新写。新版任务留在总清单里，不自动排到后面的日子。
 - 什么都没写的那天也要有一份，`planned: 0, done: 0, items: []`。这是 R12 的要求。
 
 ### 2.4 写入约定
@@ -112,17 +123,42 @@ backup/                    同步覆盖前的远端旧版
 - App 与 Widget 都会写（勾选），写之前拿 `NSFileCoordinator` 的写协调；拿不到就重试一次，不静默丢。
 - 任何写操作后：更新 `updatedAt` → 触发 Widget `reloadAllTimelines()` → 触发一次同步去抖。
 
-## 3. 跨天顺延
+## 3. 跨天与每日快照
 
-- 边界小时可配，默认 4 点：`today = now.hour < 4 ? 昨天 : 今天`。
+- 开始时间可配到分钟，默认 4:00：`dayStart = 当天 00:00 + dayBoundaryHour / dayBoundaryMinute`；`now < dayStart` 算昨天，否则算今天。
 - 触发时机：启动、系统唤醒、定时每 5 分钟、任何一次写操作之前。
 - 算法：
   1. 若 `lastRollover == today` 直接返回（幂等第一道闸）。
-  2. 找到所有 `status == open && date < today` 的任务，`carried += 天数差`，`date = today`。
-  3. 为 `date..today` 之间每个缺快照的日期补一份快照（见下）。
+  2. **不改任何任务**：没做完的保持原来的 `focusDate`，继续留在总清单里；不自动搬进今天。
+  3. 为 `lastRollover..<today` 之间每个缺快照的日期补一份快照。
   4. `lastRollover = today`，落盘。
-- 补历史快照：App 没运行的那几天无从得知真实状态，按"当天仍在今天的任务"反推，把 `result` 标成 `carried`。这是近似，不是事实；在快照里加 `"estimated": true` 标出来。
-- 不做"拖太久自动挪走"：用户明确要求一直顺延（R3）。
+- 快照只收 `focusDate == 那天` 的任务：`done` 记完成，`open` 记 `carried`（含义变成「那天没做完」），`deleted` 记删除。没排进那天的任务，任何一天的快照里都不出现。
+- 补历史快照是近似，不是事实：App 没运行的那几天，完成状态可能不是当天留下的。`"estimated": true` 标出来。
+- 不自动挪走、不改成别的日期。想让昨天没做完的今天继续做，走「延续昨天」或安排窗口。
+
+### 3.1 迁移（AppState.version 1 → 2）
+
+旧版每天自动把所有 `open` 任务挪到今天。升级时只做一次：
+
+1. 解码旧的 `state.json`：任务没有 `focusDate` 时，先把 `date` 当作 `focusDate`。
+2. 先跑一次跨天补快照（这时旧任务还在原日期的清单里，昨天的账不会丢）。
+3. 把 `open` 且 `focusDate <= today` 的任务 `focusDate` 改成 `null`，放回总清单；`done`、`deleted` 和 `focusDate > today` 的未来安排保留。
+4. `settings.lastPlanDay` 清空，今天重新走一次「每天先安排」。
+5. `state.version = 2`，落盘。之后再启动不再迁移。
+
+### 3.2 每天先安排
+
+- 每天第一次点开菜单栏图标（`settings.lastPlanDay != today`）只出问候页：一句「新的一天开始了，你想怎么安排？」，右上角「延续昨天」，下面「开始安排」。
+- 「开始安排」打开两列的 `PlanWindowView`（独立窗口，`980×640`，可调大）。
+  - 左列：今天排进来的（`focusDate == today`，只看没做完的）、底部输入框、「进入今天」。
+  - 右列：总清单里全部未完成项，按项目分组；每组默认收起；带搜索。点一条就在「排进今天 / 从今天拿掉」之间切换；排进今天的标「今天」。
+  - 输入框：`GroupToggle`（重点/正常/关注）、回车、⌘↵、`#` 选项目都和清单输入一致。输入时对全部未完成项做本地模糊匹配（完全相同 > 开头相同 > 包含 > 按顺序出现），点一条就排进今天；**去掉空格标点后完全同名**时不重复创建，直接把原来那条排进今天。
+- 「进入今天」：`settings.lastPlanDay = today`，关安排窗口，跳到今天并打开清单窗口。
+- 「延续昨天」：把 `focusDate == 昨天`、还没做完的任务的 `focusDate` 改成今天；昨天做完的不带；今天重点已经排满 3 个时一个也不带，没排满就带到 3 个为止，多出来的留在总清单并给一次轻提示。点完直接进入今天的清单。昨天没有未完成项也允许点，进去是空的。
+- 安排到一半关窗不丢：所有改动即时写入 `focusDate`。没有点「进入今天」时 `lastPlanDay` 还是旧值，下次打开菜单栏仍从问候页开始。
+- 已进入今天后，菜单栏清单右上角有「安排今天」，随时能再打开这个两列窗口；设置里「重新安排今天」也会打开它。
+- **每天到点自动弹**：`RolloverTicker` 在设置的时间到点、App 启动、Mac 唤醒、每 5 分钟各检查一次。到点后若 `lastPlanDay != today`，`StatusItemController.showDailyPromptIfNeeded()` 自动弹问候页；同一天只弹一次（`settings.lastAutoPromptDay`），已进入今天则不弹。到点时 App 没开、之后才打开或刚唤醒，也会补弹一次。
+- **换版本强制安排**：`AppSettings.lastLaunchedVersion` 记上回启动的版本。App 启动时 `AppModel.prepareForLaunch(version:)` 发现版本变了，就把 `lastPlanDay` 和 `lastAutoPromptDay` 清掉（`markLaunched(version:)`），今天重新安排一次；同版本重启不清。安装脚本只替换 App、不碰数据。
 
 ## 4. 同步（任意 WebDAV）
 
@@ -161,14 +197,14 @@ inbox/agent-20261201-2130-8f2a.txt
 - 回复王工的邮件
 ```
 
-- `[重要]` / `[关注]` 可选，缺省归「正常」。
+- `[重点]`（也认旧写法 `[重要]`）/ `[关注]` 可选，缺省归「正常」。
 - `#项目名` 可选，项目不存在就自动建；项目的修改只在编辑弹窗里做（点任务上的项目标签或右键「编辑…」）；界面的文字输入不再解析 `#`。agent 投递的 inbox 文本仍认 `#项目名`。
 - 其余是标题。任何非空行都会被当成标题；只有去掉 `[重要]`、列表符号和 `#项目名` 之后没内容，才算「没看懂」，整份文件挪进 `inbox/rejected/`。
 
 App 侧处理：
 
-1. 同步周期里读到 `inbox/*.txt`，逐行解析成任务（`source: "agent"`，`date` 取今天）。
-2. 处理成功的文件移到 `inbox/done/`；解析失败的单行写进 `inbox/rejected/` 并在界面提示「agent 有 1 条没看懂」。
+1. 同步周期里读到 `inbox/*.txt`，逐行解析成任务（`source: "agent"`，`date` 和 `focusDate` 都取今天）。
+2. 处理成功的文件移到 `inbox/done/`；解析失败的单行、以及因为总清单满了或当天重点满了没加进去的，整份留在 `inbox/rejected/`，界面轻提示说清几条没看懂/没加进去。
 3. 界面上给一次轻提示：「agent 加了 2 条」。
 
 幂等靠"处理后移走文件"，不靠内容比对；所以 agent 重复上传同一个文件会被处理两次，命名里带时间戳和随机串即可避免。
@@ -177,6 +213,7 @@ App 侧处理：
 
 - `UNUserNotificationCenter`，每天一次，默认 21:00，可改。
 - 文案带当时的数量：「今天还有 3 件事没做完 · 要不要更新一下清单？」
+- 当天还没进入今天、又没有已排的未完成项时，说「今天还没有安排」，不说「今天没有剩下的事」。
 - 数量是排通知时算好的，不是发送时算的。所以每次数据变化和每次启动都要重排未来 7 天的通知；算不出就不带数字，只说「要不要更新一下今天的清单」。
 - 点通知直接打开清单。系统不允许代码把 `MenuBarExtra` 弹开，所以点通知打开的是一个独立的「清单」窗口（内容和小窗一样，标题栏可关）。首次启动请求权限；被拒绝时在设置里给一个"去系统设置打开"的入口，不反复弹。
 
@@ -197,12 +234,11 @@ App 侧处理：
 | 网盘限流 | 去抖 + 只传变化 | 短时间内大量改动可能被限速，出现"暂时没同步" |
 | 小组件刷新 | 系统节流 | 勾选后小组件可能延迟几秒到几分钟才变 |
 | 并发写 | 文件锁 + 原子替换 | 锁拿不到时保留重试，仍失败要在界面说清，不静默丢 |
-| 补历史快照 | 按"仍在今天的任务"反推 | 标 `estimated: true`，不当成事实 |
+| 补历史快照 | 按 `focusDate == 那一天` 的任务反推 | 标 `estimated: true`，不当成事实 |
 | 单写者假设 | Mac 是唯一正式写入方；同一份数据目录只允许开一个 App 实例（启动时在数据目录抢 `.instance.lock` 文件锁，第二份自行退出并唤醒已开那份） | 以后多台 Mac 同时用要重新设计冲突处理，本期不做 |
 
 ## 9. 未定项
 
-- `design.md` 尚未生成（要不要把原型里这套视觉提取成设计规范，等用户确认）。
 - 工程初始化：Xcode 工程、Bundle ID、App Group ID、签名团队尚未创建，等执行者建好后补进 `AGENTS.md` 的"运行与检查"。
 - 产品名：中文「今日清单」，英文「ZenDay」；bundle id 仍是 `com.jin.dailytask`。
 
@@ -210,7 +246,8 @@ App 侧处理：
 
 - 可执行文件 `DailyTaskMCP` 打包在 `ZenDay.app/Contents/MacOS/`，用 stdio + 行分隔 JSON-RPC 说话（MCP 2024-11-05）。
 - 读写同一个数据目录（`~/Library/Application Support/DailyTask/`），不依赖 App 是否在跑。
-- 工具：`today_summary`、`list_tasks`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
+- 工具：`today_summary`、`list_tasks`、`list_unfinished`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
+- `today_summary` / `list_tasks` 看某一天排进来的（`focusDate`）；`list_unfinished` 看总清单里全部没做完的。任务 JSON 里带 `focusDate`。
 - 写操作先抢 `.mcp.lock` 文件锁，再走 `TaskStore`，写盘后发 `com.jin.dailytask.reloadFromDisk` 分布式通知；App 收到后 `reloadFromDisk()`，界面刷新并触发一次同步。
 - 并发边界：App 和 MCP 同时写仍可能后写覆盖，v1 接受；日常操作量很小。更稳的做法（App 内 socket）留到以后。
 - 配置示例（AI 客户端里填 command）：
@@ -219,29 +256,31 @@ App 侧处理：
 {"mcpServers":{"daily-task":{"command":"/Users/你的用户名/Applications/ZenDay.app/Contents/MacOS/DailyTaskMCP"}}}
 ```
 
-## 9. 每日规划、条数与重要上限
+## 9. 条数与重要规则
 
-- 每天第一次打开先出 `PlanTodayView`：只列今天还没做完的任务，可加任务、可跳过；完成后把 `settings.lastPlanDay` 记成今天。设置里「今天重新规划」会清掉它。
+- 每天的重点最多 `TaskStore.dailyImportantLimit = 3` 个；`addTask`、`setGroup` 和拖动换组都检查，超了拒绝并给一句「每天的重点最多 3 个」。旧设置 `importantLimit` 不再使用。
+- 总清单最多 `TaskStore.totalOpenLimit = 99` 条未完成；`addTask`、取消完成、撤销删除都检查，超了拒绝。分配/放回今天不增加条数。
 - 「关注」不参与 0/N：`TaskStore.progress` 过滤 `.watching`；顶部条数也用同一口径。
 - 菜单栏数字由 `settings.menuBarCountMode` 控制：`hidden` / `progress`（完成/总数）/ `remaining`（只显示未完成）；旧设置里的 `showMenuBarCount` 会自动迁移。
-- `settings.importantLimit`（默认 6）限制某天「重要」未完成任务数：`addTask` 和 `setGroup` 都检查，超了拒绝并给一句「重要任务太多了，请先想清楚」。
+- 模糊匹配在 `TaskMatcher`，只找未完成的；安排窗口用它避免重复创建。
 - 签名：`scripts/build-app.sh` 优先用本机自签名证书「DailyTask Dev」（导入一次，钥匙串授权才能跨版本记住），没有就退回 ad-hoc。
 
 ## 10. 快捷分组与开机自启
 
-- 输入框（清单底部和规划页）打了 `#` 之后，`ProjectToken.trailing` 取末尾那段：列出匹配的分组，可选中；没有匹配时给「新建分组「x」」。
-- 选中后草稿只留标题，分组作为待挂项目在下一次提交时一起写入（`addTask(text:group:projectId:)`）。
+- 输入框（清单底部和安排窗口）打了 `#` 之后，`ProjectToken.trailing` 取末尾那段：列出匹配的项目，可选中；没有匹配时给「新建项目「x」」。
+- 选中后草稿只留标题，项目作为待挂项目在下一次提交时一起写入（`addTask(text:group:projectId:)`）。
 - 开机自启用 `SMAppService.mainApp` 注册登录项；设置里开关，状态为 `requiresApproval` 时提示去系统设置允许。
 
 ## 11. 菜单栏与更新
 
 - 菜单栏图标由 `StatusItemController` 用 `NSStatusBar` 自己建：左键弹 `NSPopover`（里面是 `MenuBarPanel`），右键弹 `NSMenu`（打开清单 / 设置 / 重启 / 退出）。不再用 SwiftUI `MenuBarExtra`。
+- 每天第一次（`lastPlanDay != today`）左键只出 `DayStartView`；`开始安排` 打开 `WindowManager.showPlanning()`，`延续昨天` 直接进今天。进入今天后，清单右上角有「安排今天」入口。
 - 数字和图标在 `AppModel.objectWillChange` 时刷新。
 - 重启：起一个 `/bin/sh` 等当前进程退出后 `open` 同一路径。
 - 一键更新：`UpdateChecker` 从 release 资产里找 `.zip`，下载到临时目录，`ditto -x -k` 解压，起一个脚本等 App 退出后替换 bundle、去 quarantine、重开。
 
 ## 12. 版本检测
 
-- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.2.0。
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.9.0。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。

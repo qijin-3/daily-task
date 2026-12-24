@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 枚举
 
-/// 三档：重要、正常、关注。关注默认收起。
+/// 三档：重点、正常、关注。关注默认收起。
 public enum TaskGroup: String, Codable, CaseIterable, Sendable {
     case important
     case normal
@@ -10,7 +10,7 @@ public enum TaskGroup: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .important: return "重要"
+        case .important: return "重点"
         case .normal: return "正常"
         case .watching: return "关注"
         }
@@ -25,12 +25,12 @@ public enum TaskGroup: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// 输入框旁边点一下切到下一档：重要 → 正常 → 关注 → 重要。
+    /// 输入框旁边点一下切到下一档：正常 → 重点 → 关注 → 正常。
     public var next: TaskGroup {
         switch self {
-        case .important: return .normal
-        case .normal: return .watching
-        case .watching: return .important
+        case .normal: return .important
+        case .important: return .watching
+        case .watching: return .normal
         }
     }
 
@@ -69,11 +69,13 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
     public var group: TaskGroup
     /// 空表示归「收集箱」。
     public var projectId: String?
-    /// 任务当前所在的那一天；顺延时改这个字段。
+    /// 任务加入总清单的那一天，加入后不再改。
     public var date: DayKey
-    /// 第一次出现的那一天，顺延不改。
+    /// 排进哪一天的清单；nil 表示只在总清单里，不占某一天。
+    public var focusDate: DayKey?
+    /// 第一次出现的那一天。
     public var originDate: DayKey
-    /// 已经顺延过几次。
+    /// 旧版自动顺延留下的次数，只读保留，新版本不再改它。
     public var carried: Int
     /// 手工顺序：越小越靠前。拖动排序改这个字段。
     public var sort: Int
@@ -88,6 +90,7 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
         group: TaskGroup,
         projectId: String? = nil,
         date: DayKey,
+        focusDate: DayKey? = nil,
         originDate: DayKey? = nil,
         carried: Int = 0,
         sort: Int = 0,
@@ -101,6 +104,7 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
         self.group = group
         self.projectId = projectId
         self.date = date
+        self.focusDate = focusDate
         self.originDate = originDate ?? date
         self.carried = carried
         self.sort = sort
@@ -118,7 +122,8 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, group, projectId, date, originDate, carried, sort, status, createdAt, doneAt, source
+        case id, title, group, projectId, date, focusDate, originDate, carried, sort, status
+        case createdAt, doneAt, source
     }
 
     /// 手写编解码：字段名与 ARCHITECTURE.md 一致，空值也写成 null，agent 读起来一眼看到字段。
@@ -129,6 +134,12 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
         group = try container.decode(TaskGroup.self, forKey: .group)
         projectId = try container.decodeIfPresent(String.self, forKey: .projectId)
         date = try container.decode(DayKey.self, forKey: .date)
+        // 旧版没有 focusDate：它当时所在的那一天就是排进清单的那一天。
+        if container.contains(.focusDate) {
+            focusDate = try container.decodeIfPresent(DayKey.self, forKey: .focusDate)
+        } else {
+            focusDate = date
+        }
         originDate = try container.decodeIfPresent(DayKey.self, forKey: .originDate) ?? date
         carried = try container.decodeIfPresent(Int.self, forKey: .carried) ?? 0
         sort = try container.decodeIfPresent(Int.self, forKey: .sort) ?? 0
@@ -145,6 +156,7 @@ public struct Task: Codable, Identifiable, Equatable, Sendable {
         try container.encode(group, forKey: .group)
         try container.encode(projectId, forKey: .projectId)
         try container.encode(date, forKey: .date)
+        try container.encode(focusDate, forKey: .focusDate)
         try container.encode(originDate, forKey: .originDate)
         try container.encode(carried, forKey: .carried)
         try container.encode(sort, forKey: .sort)
@@ -172,6 +184,9 @@ public struct Project: Codable, Identifiable, Equatable, Sendable {
 // MARK: - 全量状态（state.json）
 
 public struct AppState: Codable, Equatable, Sendable {
+    /// 2 = 每天先安排：任务多了 focusDate，未完成的不再自动进今天。
+    public static let currentVersion = 2
+
     public var version: Int
     public var updatedAt: Date
     /// 上一次顺延算到哪一天（幂等闸）。
@@ -181,7 +196,7 @@ public struct AppState: Codable, Equatable, Sendable {
     public var tasks: [Task]
 
     public init(
-        version: Int = 1,
+        version: Int = AppState.currentVersion,
         updatedAt: Date = Date(),
         lastRollover: DayKey,
         device: String = AppState.defaultDeviceName,
@@ -299,8 +314,9 @@ public enum MenuBarCountMode: String, Codable, CaseIterable, Sendable {
 }
 
 public struct AppSettings: Codable, Equatable, Sendable {
-    /// 一天从几点开始算，默认 4 点。
+    /// 一天从几点几分开始算，默认 4:00。也是每天自动弹出安排的时间。
     public var dayBoundaryHour: Int
+    public var dayBoundaryMinute: Int
     public var reminderHour: Int
     public var reminderMinute: Int
     public var reminderEnabled: Bool
@@ -308,43 +324,50 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var hideCompleted: Bool
     /// 菜单栏图标后面显示什么数字。
     public var menuBarCountMode: MenuBarCountMode
-    /// 最近一次做过「今天要做什么」的日期；每天第一次打开先规划。
+    /// 最近一次点过「进入今天」的日期；每天第一次打开先出问候页。
     public var lastPlanDay: String?
-    /// 「重要」分组最多放几条未完成任务；超过就不让再加。
-    public var importantLimit: Int
+    /// 最近一次自动弹过每日安排的日期，避免同一天反复弹。
+    public var lastAutoPromptDay: String?
+    /// 最近一次启动 App 时的版本号；换版本后强制重新安排一次。
+    public var lastLaunchedVersion: String?
     public var webdav: WebDAVSettings?
 
     public init(
         dayBoundaryHour: Int = 4,
+        dayBoundaryMinute: Int = 0,
         reminderHour: Int = 21,
         reminderMinute: Int = 0,
         reminderEnabled: Bool = true,
         hideCompleted: Bool = false,
         menuBarCountMode: MenuBarCountMode = .progress,
         lastPlanDay: String? = nil,
-        importantLimit: Int = 6,
+        lastAutoPromptDay: String? = nil,
+        lastLaunchedVersion: String? = nil,
         webdav: WebDAVSettings? = nil
     ) {
         self.dayBoundaryHour = dayBoundaryHour
+        self.dayBoundaryMinute = dayBoundaryMinute
         self.reminderHour = reminderHour
         self.reminderMinute = reminderMinute
         self.reminderEnabled = reminderEnabled
         self.hideCompleted = hideCompleted
         self.menuBarCountMode = menuBarCountMode
         self.lastPlanDay = lastPlanDay
-        self.importantLimit = importantLimit
+        self.lastAutoPromptDay = lastAutoPromptDay
+        self.lastLaunchedVersion = lastLaunchedVersion
         self.webdav = webdav
     }
 
     private enum CodingKeys: String, CodingKey {
-        case dayBoundaryHour, reminderHour, reminderMinute, reminderEnabled, hideCompleted
-        case menuBarCountMode, lastPlanDay, importantLimit, webdav
+        case dayBoundaryHour, dayBoundaryMinute, reminderHour, reminderMinute, reminderEnabled
+        case hideCompleted, menuBarCountMode, lastPlanDay, lastAutoPromptDay, lastLaunchedVersion, webdav
         case showMenuBarCount
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        dayBoundaryHour = try container.decodeIfPresent(Int.self, forKey: .dayBoundaryHour) ?? 4
+        dayBoundaryHour = min(max(try container.decodeIfPresent(Int.self, forKey: .dayBoundaryHour) ?? 4, 0), 23)
+        dayBoundaryMinute = min(max(try container.decodeIfPresent(Int.self, forKey: .dayBoundaryMinute) ?? 0, 0), 59)
         reminderHour = try container.decodeIfPresent(Int.self, forKey: .reminderHour) ?? 21
         reminderMinute = try container.decodeIfPresent(Int.self, forKey: .reminderMinute) ?? 0
         reminderEnabled = try container.decodeIfPresent(Bool.self, forKey: .reminderEnabled) ?? true
@@ -356,7 +379,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             menuBarCountMode = legacy ? .progress : .hidden
         }
         lastPlanDay = try container.decodeIfPresent(String.self, forKey: .lastPlanDay)
-        importantLimit = min(max(try container.decodeIfPresent(Int.self, forKey: .importantLimit) ?? 6, 1), 50)
+        lastAutoPromptDay = try container.decodeIfPresent(String.self, forKey: .lastAutoPromptDay)
+        lastLaunchedVersion = try container.decodeIfPresent(String.self, forKey: .lastLaunchedVersion)
         webdav = try container.decodeIfPresent(WebDAVSettings.self, forKey: .webdav)
     }
 
@@ -364,17 +388,44 @@ public struct AppSettings: Codable, Equatable, Sendable {
         String(format: "%02d:%02d", reminderHour, reminderMinute)
     }
 
+    public var dayBoundaryTimeText: String {
+        String(format: "%02d:%02d", dayBoundaryHour, dayBoundaryMinute)
+    }
+
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(dayBoundaryHour, forKey: .dayBoundaryHour)
+        try container.encode(dayBoundaryMinute, forKey: .dayBoundaryMinute)
         try container.encode(reminderHour, forKey: .reminderHour)
         try container.encode(reminderMinute, forKey: .reminderMinute)
         try container.encode(reminderEnabled, forKey: .reminderEnabled)
         try container.encode(hideCompleted, forKey: .hideCompleted)
         try container.encode(menuBarCountMode, forKey: .menuBarCountMode)
         try container.encodeIfPresent(lastPlanDay, forKey: .lastPlanDay)
-        try container.encode(importantLimit, forKey: .importantLimit)
+        try container.encodeIfPresent(lastAutoPromptDay, forKey: .lastAutoPromptDay)
+        try container.encodeIfPresent(lastLaunchedVersion, forKey: .lastLaunchedVersion)
         try container.encodeIfPresent(webdav, forKey: .webdav)
+    }
+}
+
+public extension AppSettings {
+    /// 换了新版本（或第一次装）后，今天要重新安排一次；同版本重启不再重复。
+    @discardableResult
+    mutating func markLaunched(version: String) -> Bool {
+        guard lastLaunchedVersion != version else { return false }
+        lastLaunchedVersion = version
+        lastPlanDay = nil
+        lastAutoPromptDay = nil
+        return true
+    }
+
+    /// 今天还没安排，也还没自动弹过，就该在到点时弹一次。
+    func shouldAutoPrompt(on day: DayKey) -> Bool {
+        lastPlanDay != day.rawValue && lastAutoPromptDay != day.rawValue
+    }
+
+    mutating func markAutoPrompt(on day: DayKey) {
+        lastAutoPromptDay = day.rawValue
     }
 }
 
@@ -393,9 +444,9 @@ public struct DaySnapshot: Codable, Equatable, Sendable {
         public var group: TaskGroup
         public var projectId: String?
         public var result: Result
-        /// 顺延去了哪天（只对 carried 有意义）。
+        /// 旧版快照里顺延去了哪天；新版不再自动顺延，也不再写这两个字段。
         public var carriedTo: DayKey?
-        /// 到那天为止累计顺延几天。
+        /// 旧版的累计顺延天数，只读保留。
         public var carriedDays: Int?
 
         public init(

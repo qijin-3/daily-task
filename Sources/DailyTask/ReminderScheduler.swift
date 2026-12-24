@@ -57,6 +57,7 @@ final class ReminderScheduler {
             openCounts: counts,
             hour: settings.reminderHour,
             minute: settings.reminderMinute,
+            plannedToday: settings.lastPlanDay == today.rawValue,
             calendar: store.calendar
         )
 
@@ -111,6 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 别的实例被拒之门外时，会喊我们弹一下清单窗口。
         SingleInstanceGuard.listenForActivationRequests()
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        MainActor.assumeIsolated {
+            AppModel.shared.prepareForLaunch(version: version)
+        }
         RolloverTicker.shared.start(store: AppModel.shared.store, model: AppModel.shared)
         SyncCoordinator.shared.start(model: AppModel.shared)
         MainActor.assumeIsolated { StatusItemController.shared.start(model: AppModel.shared) }

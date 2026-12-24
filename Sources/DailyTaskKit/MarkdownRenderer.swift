@@ -12,7 +12,7 @@ public enum MarkdownRenderer {
         tasks: [Task],
         projectNames: [String: String]
     ) -> String {
-        let visible = tasks.filter { $0.date == day && $0.status != .deleted }
+        let visible = tasks.filter { $0.focusDate == day && $0.status != .deleted }
         let done = visible.filter(\.isDone).count
         var lines: [String] = []
         lines.append("# \(day.rawValue) \(day.weekdayTitle) · 完成 \(done)/\(visible.count)")
@@ -60,12 +60,7 @@ public enum MarkdownRenderer {
             case .done:
                 break
             case .carried:
-                if let to = item.carriedTo {
-                    line += " 顺延到 \(to.rawValue)"
-                }
-                if let days = item.carriedDays, days > 0 {
-                    line += "（累计 \(days) 天）"
-                }
+                break
             case .deleted:
                 line += "（已删除）"
             }
@@ -95,9 +90,8 @@ public enum MarkdownRenderer {
         for task in visible.sorted(by: sortRule) {
             var line = task.isDone ? "- [x] " : "- [ ] "
             line += task.title
-            line += "（\(task.date.rawValue)）"
-            if let carried = task.carriedLabel {
-                line += " \(carried)"
+            if let focusDate = task.focusDate {
+                line += "（排期 \(focusDate.rawValue)）"
             }
             lines.append(line)
         }
@@ -123,9 +117,9 @@ public enum MarkdownRenderer {
 
         ## state.json 字段
 
-        - `version`：格式版本，现在是 1。
+        - `version`：格式版本，现在是 2。旧版没有 `focusDate` 的状态会在升级时自动整理。
         - `updatedAt`：最后更新时间，带时区。
-        - `lastRollover`：顺延算到哪一天。
+        - `lastRollover`：每日快照算到哪一天（旧字段名保留）。
         - `device`：哪台机器写的。
         - `projects[]`：`id`、`name`、`createdAt`。
         - `tasks[]`：
@@ -133,9 +127,10 @@ public enum MarkdownRenderer {
           - `title`：标题。
           - `group`：`important`、`normal` 或 `watching`（旧数据里的 `other` 按 `normal` 读）。
           - `projectId`：可空，空表示收集箱。
-          - `date`：任务当前所在的那一天；顺延时改这个字段。
+          - `date`：任务加入清单的那一天。
+          - `focusDate`：排进哪一天的清单；`null` 表示只在总清单里，不占某一天。
           - `originDate`：第一次出现的那一天。
-          - `carried`：已经顺延过几次。
+          - `carried`：旧版顺延次数，保留兼容；新版不再自动顺延，也不再改它。
           - `status`：`open`、`done`、`deleted`（软删，界面上不显示）。
           - `createdAt` / `doneAt`：时间，带时区；没完成时 `doneAt` 是 null。
           - `source`：`me` 或 `agent`。
@@ -147,13 +142,19 @@ public enum MarkdownRenderer {
         一行一条：
 
         ```
-        - [重要] 周五前交报销 #日常
+        - [重点] 周五前交报销 #日常
         - 回复王工的邮件
         ```
 
-        - `[重要]` / `[关注]` 可选，缺省归「正常」。
+        - `[重点]`（也认旧写法 `[重要]`）/ `[关注]` 可选，缺省归「正常」。
         - `#项目名` 可选，项目不存在就自动建。
         - 其余是标题。
+
+        ## 总清单和今天
+
+        - `state.json` 里 `status` 是 `open` 的都是总清单成员，最多 99 条未完成。
+        - `today.md` 只列 `focusDate` 是今天的任务：今天要重点关注的事。
+        - 每天的重点最多 3 个；总清单里的重点不限数量。
 
         不要直接改 `state.json`：两边同时写会互相覆盖。
         """
@@ -167,15 +168,11 @@ public enum MarkdownRenderer {
         if let projectId = task.projectId, let name = projectNames[projectId] {
             text += " #\(name)"
         }
-        if let carried = task.carriedLabel {
-            text += " \(carried)"
-        }
         return text
     }
 
     static func sortRule(_ lhs: Task, _ rhs: Task) -> Bool {
         if lhs.isDone != rhs.isDone { return !lhs.isDone }
-        if lhs.carried != rhs.carried { return lhs.carried > rhs.carried }
         return lhs.createdAt < rhs.createdAt
     }
 }

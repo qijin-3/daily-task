@@ -62,10 +62,12 @@ enum ExportChecks {
         let today = try require(files.first { $0.path == "today.md" })
         let todayText = String(decoding: today.data, as: UTF8.self)
         expect(todayText.contains("# 2026-12-01 周二 · 完成 0/2"))
-        expect(todayText.contains("- [ ] 交报销单 #日常 顺延 1 天"))
+        expect(todayText.contains("- [ ] 交报销单 #日常"))
+        expectFalse(todayText.contains("顺延"), "新版 today.md 不再写顺延")
 
         let day = try require(files.first { $0.path == "days/2026-11-30.md" })
-        expect(String(decoding: day.data, as: UTF8.self).contains("顺延到 2026-12-01"))
+        expect(String(decoding: day.data, as: UTF8.self).contains("- [ ] 交报销单 #日常"))
+        expectFalse(String(decoding: day.data, as: UTF8.self).contains("顺延"), "新版日子记录不再写顺延")
 
         let projectFile = try require(files.first { $0.path == "projects/日常.md" })
         expect(String(decoding: projectFile.data, as: UTF8.self).contains("# 日常 · 1 条任务 · 0 条完成"))

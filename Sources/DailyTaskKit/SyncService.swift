@@ -78,21 +78,36 @@ public final class SyncService {
 
         // 5. 变成任务
         let result = InboxProcessor.parse(files: payloads)
-        for line in result.tasks {
+        var failedFiles: Set<String> = []
+        var failedTaskCount = 0
+        for (index, line) in result.tasks.enumerated() {
             if store.addTask(parsed: line, source: .agent) != nil {
                 report.addedTaskCount += 1
+            } else {
+                failedTaskCount += 1
+                if index < result.taskFiles.count {
+                    failedFiles.insert(result.taskFiles[index])
+                }
             }
         }
         report.rejectedLineCount = result.rejected.count
 
         // 6. 归档：处理完的挪到 done/，有看不懂行的整份挪到 rejected/
         for name in result.processedFiles {
-            let destination = InboxProcessor.archiveDestination(forFile: name, rejected: result.rejected)
+            let destination = InboxProcessor.archiveDestination(
+                forFile: name,
+                rejected: result.rejected,
+                failedFiles: failedFiles
+            )
             let folder = destination == .done ? "inbox/done" : "inbox/rejected"
             try await client.move(from: "inbox/\(name)", to: "\(folder)/\(name)")
         }
 
-        report.message = InboxProcessor.summary(for: result)
+        report.message = InboxProcessor.summary(
+            for: result,
+            added: report.addedTaskCount,
+            failed: failedTaskCount
+        )
         return report
     }
 

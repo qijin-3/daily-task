@@ -68,11 +68,13 @@ public struct DayKey: Hashable, Comparable, Codable, CustomStringConvertible, Se
     public static func today(
         now: Date = Date(),
         boundaryHour: Int = 4,
+        boundaryMinute: Int = 0,
         calendar: Calendar = .current
     ) -> DayKey {
         let startOfToday = calendar.startOfDay(for: now)
-        let hour = calendar.component(.hour, from: now)
-        if hour < boundaryHour,
+        let offset = boundaryHour * 60 + boundaryMinute
+        let dayStart = calendar.date(byAdding: .minute, value: offset, to: startOfToday) ?? startOfToday
+        if now < dayStart,
            let previous = calendar.date(byAdding: .day, value: -1, to: startOfToday) {
             return DayKey(date: previous, calendar: calendar)
         }

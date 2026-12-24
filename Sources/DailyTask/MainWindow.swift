@@ -37,6 +37,11 @@ final class WindowManager {
     let mainState = MainWindowState()
     private var mainWindow: NSWindow?
     private var listWindow: NSWindow?
+    private var planningWindow: NSWindow?
+
+    var isPlanningWindowVisible: Bool {
+        planningWindow?.isVisible == true
+    }
 
     func showMain(tab: MainTab) {
         mainState.tab = tab
@@ -52,6 +57,33 @@ final class WindowManager {
         listWindow = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 内容可能刚从问候页换成今天的清单，或从过去某天换回今天；下一帧把高度重新贴合内容。
+        DispatchQueue.main.async { [weak self] in
+            self?.fitListWindow()
+        }
+    }
+
+    /// 每天先安排的两列窗口。
+    func showPlanning() {
+        let window = planningWindow ?? makePlanningWindow()
+        planningWindow = window
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 「进入今天」：结束安排，回到今天的清单。
+    fileprivate func finishPlanningJourney() {
+        let model = AppModel.shared
+        model.goTo(model.today)
+        model.finishPlanning()
+        planningWindow?.close()
+        showList(day: model.today)
+    }
+
+    /// 清单窗口内容切换后（例如点了「延续昨天」），把窗口高度重新贴合内容。
+    func fitListWindowIfVisible() {
+        guard let window = listWindow, window.isVisible else { return }
+        fitListWindow()
     }
 
     /// 右键任务 → 编辑：一个小窗口，改标题和项目。
@@ -104,6 +136,35 @@ final class WindowManager {
         let fitting = hosting.fittingSize
         window.setContentSize(NSSize(width: Metrics.panelWidth, height: max(fitting.height, 260)))
         window.center()
+        return window
+    }
+
+    /// 贴着小窗内容的宽度和高度；列表滚动区自己有上限，不会无限长高。
+    private func fitListWindow() {
+        guard let window = listWindow,
+              let hosting = window.contentView as? NSHostingView<MenuBarPanel>
+        else { return }
+        hosting.layoutSubtreeIfNeeded()
+        let height = max(hosting.fittingSize.height, 260)
+        window.setContentSize(NSSize(width: Metrics.panelWidth, height: height))
+    }
+
+    private func makePlanningWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "安排今天"
+        window.minSize = NSSize(width: 900, height: 560)
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.contentView = NSHostingView(
+            rootView: PlanWindowView(model: AppModel.shared) { [weak self] in
+                self?.finishPlanningJourney()
+            }
+        )
         return window
     }
 }

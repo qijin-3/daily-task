@@ -8,15 +8,15 @@ enum RolloverChecks {
 
     static func run() throws {
         noRolloverWhenAlreadyDone()
-        openTaskCarriedOneDay()
-        closedTwoDaysCarriesTwice()
+        unfinishedStaysInBacklog()
+        unfocusedNotInSnapshot()
         idempotent()
-        doneAndDeletedNotCarried()
+        doneAndDeletedKeepTheirStatus()
         futureUntouched()
-        backfillIncludesEmptyDay()
+        backfillOnlyOnThePlannedDay()
         emptyPeriodStillHasSnapshots()
         existingSnapshotsKept()
-        carriedDaysMatchesArchitectureExample()
+        snapshotHasNoCarryFields()
         snapshotCounts()
         importantGroupFirst()
         clockBackwardsDoesNothing()
@@ -29,41 +29,39 @@ enum RolloverChecks {
             today: Fixtures.day("2026-12-01"),
             existingSnapshotDays: []
         )
-        expectFalse(outcome.didRollover, "同一天不该再顺延")
-        expectEqual(outcome.state.tasks.first?.carried, 0)
+        expectFalse(outcome.didRollover, "同一天不该再算一次")
         expect(outcome.snapshots.isEmpty, "没跨天不该写快照")
     }
 
-    private static func openTaskCarriedOneDay() {
+    /// 新版：没做完的不搬进今天，也不改它的天数。
+    private static func unfinishedStaysInBacklog() {
         let task = Fixtures.task("交报销单", on: "2026-12-01", group: .important)
         let outcome = Rollover.apply(
             state: state([task], lastRollover: "2026-12-01"),
             today: Fixtures.day("2026-12-02"),
             existingSnapshotDays: []
         )
-        expect(outcome.didRollover, "跨天了应顺延")
-        expectEqual(outcome.carriedTaskCount, 1)
-        let moved = outcome.state.tasks.first
-        expectEqual(moved?.carried, 1)
-        expectEqual(moved?.date, Fixtures.day("2026-12-02"))
-        expectEqual(moved?.originDate, Fixtures.day("2026-12-01"))
+        expect(outcome.didRollover, "跨天了要补快照")
+        let kept = outcome.state.tasks.first
+        expectEqual(kept?.date, Fixtures.day("2026-12-01"), "加入清单的日子不变")
+        expectEqual(kept?.focusDate, Fixtures.day("2026-12-01"), "不再自动排进今天")
+        expectEqual(kept?.carried, 0, "不再累计顺延天数")
+        expectEqual(kept?.status, .open, "还没做完")
         expectEqual(outcome.state.lastRollover, Fixtures.day("2026-12-02"))
-        expectEqual(moved?.carriedLabel, "顺延 1 天")
     }
 
-    // App 关了两天再开：carried 应该是 2，不是 1。
-    private static func closedTwoDaysCarriesTwice() {
-        let task = Fixtures.task("看那篇文章", on: "2026-12-01")
+    /// 只在总清单里、没排进某天的，不该出现在任何一天的记录里。
+    private static func unfocusedNotInSnapshot() {
+        let task = Fixtures.task("只在总清单", on: "2026-12-01", focused: false)
         let outcome = Rollover.apply(
             state: state([task], lastRollover: "2026-12-01"),
-            today: Fixtures.day("2026-12-03"),
+            today: Fixtures.day("2026-12-02"),
             existingSnapshotDays: []
         )
-        expectEqual(outcome.state.tasks.first?.carried, 2, "关两天应顺延 2 次")
-        expectEqual(outcome.state.tasks.first?.date, Fixtures.day("2026-12-03"))
+        expectEqual(outcome.snapshots.first?.planned, 0, "没排进那天就不算那天的事")
+        expect(outcome.snapshots.first?.items.isEmpty == true, "记录里不该有它")
     }
 
-    // 同一天重复触发：lastRollover 生效，不重复加天数。
     private static func idempotent() {
         let task = Fixtures.task("买牛奶", on: "2026-12-01")
         let first = Rollover.apply(
@@ -76,12 +74,12 @@ enum RolloverChecks {
             today: Fixtures.day("2026-12-02"),
             existingSnapshotDays: Set(first.snapshots.map(\.date))
         )
-        expectFalse(second.didRollover, "第二次不该再顺延")
-        expectEqual(second.state.tasks.first?.carried, 1, "天数不该重复加")
+        expectFalse(second.didRollover, "第二次不该再补")
+        expectEqual(second.state.tasks.first?.focusDate, Fixtures.day("2026-12-01"))
         expect(second.snapshots.isEmpty, "第二次不该再写快照")
     }
 
-    private static func doneAndDeletedNotCarried() {
+    private static func doneAndDeletedKeepTheirStatus() {
         let done = Fixtures.task("买牛奶", on: "2026-12-01", status: .done, doneAt: Fixtures.date("2026-12-01"))
         let deleted = Fixtures.task("不做了", on: "2026-12-01", status: .deleted, id: "t_20261201_0002")
         let outcome = Rollover.apply(
@@ -89,9 +87,9 @@ enum RolloverChecks {
             today: Fixtures.day("2026-12-02"),
             existingSnapshotDays: []
         )
-        expectEqual(outcome.carriedTaskCount, 0, "勾掉的和删掉的不该顺延")
-        expectEqual(outcome.state.tasks.first(where: { $0.title == "买牛奶" })?.date, Fixtures.day("2026-12-01"))
-        expectEqual(outcome.state.tasks.first(where: { $0.title == "不做了" })?.date, Fixtures.day("2026-12-01"))
+        expectEqual(outcome.state.tasks.first(where: { $0.title == "买牛奶" })?.status, .done)
+        expectEqual(outcome.state.tasks.first(where: { $0.title == "不做了" })?.status, .deleted)
+        expectEqual(outcome.snapshots.first?.done, 1, "做完的照常记一笔")
     }
 
     private static func futureUntouched() {
@@ -101,12 +99,12 @@ enum RolloverChecks {
             today: Fixtures.day("2026-12-02"),
             existingSnapshotDays: []
         )
-        expectEqual(outcome.state.tasks.first?.date, Fixtures.day("2026-12-05"))
+        expectEqual(outcome.state.tasks.first?.focusDate, Fixtures.day("2026-12-05"))
         expectEqual(outcome.state.tasks.first?.carried, 0)
     }
 
-    // 每一天都要有一份快照（R12）：中间那天也算这条任务还在清单上。
-    private static func backfillIncludesEmptyDay() {
+    /// 关了两天再开：每一天都留一份空记录，任务只在它排过的那一天出现。
+    private static func backfillOnlyOnThePlannedDay() {
         let task = Fixtures.task("交报销单", on: "2026-12-01")
         let outcome = Rollover.apply(
             state: state([task], lastRollover: "2026-12-01"),
@@ -119,18 +117,15 @@ enum RolloverChecks {
         expectEqual(first.planned, 1)
         expectEqual(first.done, 0)
         expectEqual(first.estimated, true, "补出来的快照要标 estimated")
-        expectEqual(first.items.first?.result, .carried)
-        expectEqual(first.items.first?.carriedDays, 2, "从 12-01 到 12-03 累计 2 天")
-        expectEqual(first.items.first?.carriedTo?.rawValue, "2026-12-02")
+        expectEqual(first.items.first?.result, .carried, "没做完")
+        expectNil(first.items.first?.carriedTo, "不再写顺延去了哪天")
+        expectNil(first.items.first?.carriedDays, "不再累计顺延天数")
 
         let second = outcome.snapshots[1]
-        expectEqual(second.planned, 1, "中间那天这条任务还在清单上")
-        expectEqual(second.done, 0)
-        expectEqual(second.items.first?.carriedDays, 1)
-        expectEqual(second.items.first?.carriedTo?.rawValue, "2026-12-03")
+        expectEqual(second.planned, 0, "第二天它没被自动排进来")
+        expect(second.items.isEmpty, "不在第二天的记录里")
     }
 
-    // 一条任务都没有的那几天，也要各留一份空记录。
     private static func emptyPeriodStillHasSnapshots() {
         let outcome = Rollover.apply(
             state: state([], lastRollover: "2026-12-01"),
@@ -156,8 +151,7 @@ enum RolloverChecks {
         expectEqual(outcome.snapshots.map(\.date.rawValue), ["2026-12-02"], "已有快照不该被覆盖")
     }
 
-    // ARCHITECTURE.md §2.3 的例子：12-01 的快照里，顺延到 12-02、累计 3 天。
-    private static func carriedDaysMatchesArchitectureExample() {
+    private static func snapshotHasNoCarryFields() {
         let task = Fixtures.task("交报销单", on: "2026-12-01", group: .important, carried: 2)
         let outcome = Rollover.apply(
             state: state([task], lastRollover: "2026-12-01"),
@@ -166,9 +160,9 @@ enum RolloverChecks {
         )
         let item = outcome.snapshots.first?.items.first
         expectEqual(item?.result, .carried)
-        expectEqual(item?.carriedTo?.rawValue, "2026-12-02")
-        expectEqual(item?.carriedDays, 3, "文档例子：累计 3 天")
-        expectEqual(outcome.state.tasks.first?.carried, 3)
+        expectNil(item?.carriedTo, "新版快照不写 carriedTo")
+        expectNil(item?.carriedDays, "新版快照不写 carriedDays")
+        expectEqual(outcome.state.tasks.first?.carried, 2, "旧数据里的 carried 原样保留")
     }
 
     private static func snapshotCounts() {
@@ -193,7 +187,6 @@ enum RolloverChecks {
         let snapshot = SnapshotBuilder.snapshot(
             day: Fixtures.day("2026-12-01"),
             tasks: [other, important],
-            today: Fixtures.day("2026-12-02"),
             estimated: false
         )
         expectEqual(snapshot.items.first?.group, .important)
@@ -208,6 +201,6 @@ enum RolloverChecks {
             existingSnapshotDays: []
         )
         expectFalse(outcome.didRollover, "系统时间往回调不该乱动数据")
-        expectEqual(outcome.state.tasks.first?.date, Fixtures.day("2026-12-03"))
+        expectEqual(outcome.state.tasks.first?.focusDate, Fixtures.day("2026-12-03"))
     }
 }

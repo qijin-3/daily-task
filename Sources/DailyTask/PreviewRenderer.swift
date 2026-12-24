@@ -35,8 +35,8 @@ enum PreviewRenderer {
         let (model, temp1) = try seededModel()
         try render(MenuBarPanel(model: model), name: "01-today-with-tasks", to: directory)
 
-        let (emptyModel, temp2) = try emptyModel()
-        try render(MenuBarPanel(model: emptyModel), name: "02-today-empty", height: 300, to: directory)
+        let (emptyTodayModel, temp2) = try emptyModel()
+        try render(MenuBarPanel(model: emptyTodayModel), name: "02-today-empty", height: 300, to: directory)
 
         let (hiddenModel, temp3) = try seededModel()
         hiddenModel.toggleHideCompleted()
@@ -104,15 +104,6 @@ enum PreviewRenderer {
             to: directory
         )
 
-        let (planModel, temp14) = try seededModel()
-        planModel.restartPlanningToday()
-        try render(
-            MenuBarPanel(model: planModel),
-            name: "14-plan-today",
-            height: 560,
-            to: directory
-        )
-
         let (recordsModel, temp11) = try seededModel()
         let recordsState = MainWindowState()
         recordsState.tab = .records
@@ -146,7 +137,36 @@ enum PreviewRenderer {
             )
         }
 
-        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9, temp10, temp11, temp12, temp13, temp14, temp15] {
+        // 每天先安排：问候页 + 两列安排窗口。
+        let (startModel, temp16) = try emptyModel()
+        startModel.reopenPlanning()
+        try render(
+            MenuBarPanel(model: startModel),
+            name: "16-day-start",
+            height: 320,
+            to: directory
+        )
+
+        let (planModel, temp17) = try seededModel()
+        try render(
+            PlanWindowView(model: planModel, onEnterToday: {}),
+            name: "17-plan-window",
+            height: 640,
+            width: 980,
+            to: directory
+        )
+
+        let (planSearchModel, temp18) = try seededModel()
+        try render(
+            PlanWindowView(model: planSearchModel, onEnterToday: {}, backlogSearch: "报销"),
+            name: "18-plan-window-search",
+            height: 640,
+            width: 980,
+            to: directory
+        )
+
+        for url in [temp1, temp2, temp3, temp4, temp5, temp6, temp7, temp8, temp9,
+                    temp10, temp11, temp12, temp13, temp15, temp16, temp17, temp18] {
             try? FileManager.default.removeItem(at: url)
         }
     }
@@ -187,14 +207,24 @@ enum PreviewRenderer {
         seed("把旅行清单发群里", .normal, nil, source: .agent)
         seed("看看新框架", .watching, study)
 
-        // 跨一天：没做完的顺延，界面上能看到「顺延 1 天」，昨天也会落一份快照。
+        // 跨一天：没做完的留在总清单；今天挑几条排进来，昨天也会落一份快照。
         let today = TaskStore(
             paths: paths,
             storage: LocalFileStorage(),
             now: { fixtureDate("2026-12-01", hour: 9) }
         )
-        // 今天先勾掉一条，好看到「隐藏已完成」按钮和删除线。
-        if let done = today.state.tasks.last(where: { $0.title == "整理桌面照片" }) {
+        for title in ["交报销单", "确认周五的场地", "看那篇文章", "整理桌面照片", "看看新框架"] {
+            if let task = today.state.tasks.first(where: { $0.title == title }) {
+                today.setFocus(task.id, on: today.today)
+            }
+        }
+        if let task = today.addTask(text: "约牙医", defaultGroup: .important) {
+            if let daily = today.project(named: "日常") {
+                today.setProject(task.id, to: daily.id)
+            }
+        }
+        // 今天勾掉一条，好看到「隐藏已完成」按钮和删除线。
+        if let done = today.state.tasks.first(where: { $0.title == "整理桌面照片" }) {
             today.toggleDone(done.id)
         }
         today.updateSettings { $0.lastPlanDay = today.today.rawValue }

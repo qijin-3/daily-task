@@ -25,11 +25,19 @@ public struct RejectedLine: Equatable, Sendable {
 /// 处理 inbox 的结果：能变成任务的、看不懂的、处理完要挪走的文件。
 public struct InboxResult: Equatable, Sendable {
     public var tasks: [ParsedTaskLine]
+    /// 和 `tasks` 一一对应的来源文件名，用来把加不进去的那份留在 rejected。
+    public var taskFiles: [String]
     public var rejected: [RejectedLine]
     public var processedFiles: [String]
 
-    public init(tasks: [ParsedTaskLine] = [], rejected: [RejectedLine] = [], processedFiles: [String] = []) {
+    public init(
+        tasks: [ParsedTaskLine] = [],
+        taskFiles: [String] = [],
+        rejected: [RejectedLine] = [],
+        processedFiles: [String] = []
+    ) {
         self.tasks = tasks
+        self.taskFiles = taskFiles
         self.rejected = rejected
         self.processedFiles = processedFiles
     }
@@ -58,6 +66,7 @@ public enum InboxProcessor {
                 }
                 if let parsed = TaskTextParser.parse(line: line) {
                     result.tasks.append(parsed)
+                    result.taskFiles.append(file.name)
                 } else {
                     result.rejected.append(RejectedLine(file: file.name, line: trimmed))
                 }
@@ -69,9 +78,10 @@ public enum InboxProcessor {
     /// 处理过的文件挪到 `inbox/done/`，看不懂的整行留到 `inbox/rejected/`。
     public static func archiveDestination(
         forFile name: String,
-        rejected: [RejectedLine]
+        rejected: [RejectedLine],
+        failedFiles: Set<String> = []
     ) -> ArchiveDestination {
-        if rejected.contains(where: { $0.file == name }) {
+        if rejected.contains(where: { $0.file == name }) || failedFiles.contains(name) {
             return .rejected
         }
         return .done
@@ -83,10 +93,14 @@ public enum InboxProcessor {
     }
 
     /// 给界面的那句轻提示。
-    public static func summary(for result: InboxResult) -> String? {
+    public static func summary(for result: InboxResult, added: Int? = nil, failed: Int = 0) -> String? {
         var parts: [String] = []
-        if !result.tasks.isEmpty {
-            parts.append("agent 加了 \(result.tasks.count) 条")
+        let addedCount = added ?? result.tasks.count
+        if addedCount > 0 {
+            parts.append("agent 加了 \(addedCount) 条")
+        }
+        if failed > 0 {
+            parts.append("有 \(failed) 条没加进去，先存到一边了")
         }
         if !result.rejected.isEmpty {
             parts.append("有 \(result.rejected.count) 行没看懂")

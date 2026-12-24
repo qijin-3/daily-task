@@ -264,7 +264,7 @@ struct ProjectDetailScreen: View {
                                 )
                                 .contextMenu {
                                     Button("编辑…") { WindowManager.shared.showEdit(task: task) }
-                                    Picker("重要性", selection: Binding(
+                                    Picker("分组", selection: Binding(
                                         get: { task.group },
                                         set: { model.setGroup(task, to: $0) }
                                     )) {

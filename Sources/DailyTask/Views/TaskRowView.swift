@@ -77,7 +77,7 @@ struct TaskRowView: View {
             if let onEdit {
                 Button("编辑…") { onEdit() }
             }
-            Picker("重要性", selection: Binding(
+            Picker("分组", selection: Binding(
                 get: { task.group },
                 set: { onSetGroup($0) }
             )) {

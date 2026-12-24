@@ -29,6 +29,7 @@ public enum ReminderPlanner {
         hour: Int,
         minute: Int,
         days: Int = defaultDays,
+        plannedToday: Bool = true,
         calendar: Calendar = .current
     ) -> [ReminderPlan] {
         guard days > 0 else { return [] }
@@ -39,7 +40,14 @@ public enum ReminderPlanner {
                 day: day,
                 hour: hour,
                 minute: minute,
-                text: text(for: day, offset: offset, count: count, today: today, calendar: calendar)
+                text: text(
+                    for: day,
+                    offset: offset,
+                    count: count,
+                    today: today,
+                    plannedToday: plannedToday,
+                    calendar: calendar
+                )
             )
         }
     }
@@ -49,12 +57,17 @@ public enum ReminderPlanner {
         offset: Int,
         count: Int,
         today: DayKey,
+        plannedToday: Bool,
         calendar: Calendar = .current
     ) -> String {
         let head: String
         switch offset {
         case 0:
-            head = count > 0 ? "今天还有 \(count) 件事没做完" : "今天没有剩下的事"
+            if count > 0 {
+                head = "今天还有 \(count) 件事没做完"
+            } else {
+                head = plannedToday ? "今天没有剩下的事" : "今天还没有安排"
+            }
         case 1:
             head = count > 0 ? "明天有 \(count) 件事排着" : "明天还没有安排"
         default:
@@ -66,6 +79,6 @@ public enum ReminderPlanner {
 
     /// 某天还没做完的条数（排通知用）。
     public static func openCount(on day: DayKey, tasks: [Task]) -> Int {
-        tasks.filter { $0.date == day && $0.status == .open }.count
+        tasks.filter { $0.focusDate == day && $0.status == .open }.count
     }
 }

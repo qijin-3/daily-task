@@ -1,10 +1,10 @@
 import Foundation
 
-/// 跨天顺延 + 补每日快照。纯函数，输入旧状态，输出新状态和要落盘的快照。
+/// 跨天补每日快照。纯函数，输入旧状态，输出新状态和要落盘的快照。
 ///
 /// 规则（ARCHITECTURE.md §3）：
 /// 1. `lastRollover == today` 直接返回，幂等。
-/// 2. 所有「没做完、日期在今天之前」的任务：`carried += 天数差`，`date = today`。
+/// 2. 没做完的任务原样留在总清单里，不搬进今天。
 /// 3. 为 `lastRollover..<today` 之间每个缺快照的日期补一份。
 /// 4. `lastRollover = today`。
 public enum Rollover {
@@ -12,8 +12,6 @@ public enum Rollover {
         public var state: AppState
         public var snapshots: [DaySnapshot]
         public var didRollover: Bool
-        /// 这次被顺延的任务条数。
-        public var carriedTaskCount: Int
     }
 
     /// 补快照的上限，防止 lastRollover 被写坏时无限循环。
@@ -26,20 +24,7 @@ public enum Rollover {
         calendar: Calendar = .current
     ) -> Outcome {
         guard state.lastRollover < today else {
-            return Outcome(state: state, snapshots: [], didRollover: false, carriedTaskCount: 0)
-        }
-
-        let before = state.tasks
-        var carriedCount = 0
-        var tasks = before
-        for index in tasks.indices {
-            let task = tasks[index]
-            guard task.status == .open, task.date < today else { continue }
-            let delta = task.date.days(until: today, calendar: calendar)
-            guard delta > 0 else { continue }
-            tasks[index].carried = task.carried + delta
-            tasks[index].date = today
-            carriedCount += 1
+            return Outcome(state: state, snapshots: [], didRollover: false)
         }
 
         var snapshots: [DaySnapshot] = []
@@ -50,8 +35,7 @@ public enum Rollover {
                 snapshots.append(
                     SnapshotBuilder.snapshot(
                         day: day,
-                        tasks: before,
-                        today: today,
+                        tasks: state.tasks,
                         estimated: true,
                         calendar: calendar
                     )
@@ -62,14 +46,12 @@ public enum Rollover {
         }
 
         var newState = state
-        newState.tasks = tasks
         newState.lastRollover = today
 
         return Outcome(
             state: newState,
             snapshots: snapshots,
-            didRollover: true,
-            carriedTaskCount: carriedCount
+            didRollover: true
         )
     }
 }
@@ -81,18 +63,16 @@ public enum SnapshotBuilder {
     public static func snapshot(
         day: DayKey,
         tasks: [Task],
-        today: DayKey,
         estimated: Bool,
         calendar: Calendar = .current
     ) -> DaySnapshot {
         var items: [DaySnapshot.Item] = []
 
         for task in tasks {
-            guard task.date <= day else { continue }
+            guard task.focusDate == day else { continue }
 
             switch task.status {
             case .deleted:
-                guard task.date == day else { continue }
                 items.append(
                     DaySnapshot.Item(
                         taskId: task.id,
@@ -103,8 +83,6 @@ public enum SnapshotBuilder {
                     )
                 )
             case .done:
-                // 做完的任务留在它被做完的那一天。
-                guard task.date == day else { continue }
                 items.append(
                     DaySnapshot.Item(
                         taskId: task.id,
@@ -115,27 +93,21 @@ public enum SnapshotBuilder {
                     )
                 )
             case .open:
-                // 当天没做完 → 顺延走了。累计天数 = 之前顺延过的 + 从这天到今天的差。
-                let carriedDays = task.carried + day.days(until: today, calendar: calendar)
+                // 当天没做完 → 留在总清单，不再自动排进后面的日子。
                 items.append(
                     DaySnapshot.Item(
                         taskId: task.id,
                         title: task.title,
                         group: task.group,
                         projectId: task.projectId,
-                        result: .carried,
-                        carriedTo: day.adding(days: 1, calendar: calendar),
-                        carriedDays: carriedDays
+                        result: .carried
                     )
                 )
             }
         }
 
         items.sort { lhs, rhs in
-            if lhs.group != rhs.group { return lhs.group == .important }
-            let leftDays = lhs.carriedDays ?? 0
-            let rightDays = rhs.carriedDays ?? 0
-            if leftDays != rightDays { return leftDays > rightDays }
+            if lhs.group != rhs.group { return lhs.group.sortOrder < rhs.group.sortOrder }
             return lhs.title < rhs.title
         }
 

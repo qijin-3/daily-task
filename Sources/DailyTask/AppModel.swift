@@ -5,6 +5,13 @@ import DailyTaskKit
 /// 任务的别名：`Task` 在并发代码里会和 Swift 的 Task 撞名。
 typealias TaskItem = DailyTaskKit.Task
 
+/// 总清单里的一组：一个项目下的未完成项。收集箱用 `nil`。
+struct ProjectTaskGroup: Identifiable {
+    let id: String
+    let name: String
+    let tasks: [TaskItem]
+}
+
 /// 界面层状态。业务数据只在 `store` 里，这里只放「现在显示什么」。
 @MainActor
 final class AppModel: ObservableObject {
@@ -126,24 +133,128 @@ final class AppModel: ObservableObject {
         return "共 \(countedDayTasks.count) 条 · 已完成 \(dayProgress.done)"
     }
 
-    // MARK: - 每天第一次打开：先规划今天
+    // MARK: - 每天先安排
 
+    /// 换了新版本（或第一次装）后，今天要重新安排一次。
+    func prepareForLaunch(version: String) {
+        var next = store.settings
+        guard next.markLaunched(version: version) else { return }
+        store.updateSettings { $0 = next }
+    }
+
+    /// 记下今天已经自动弹过安排，别在同一个日子里反复弹。
+    func markAutoPromptShown() {
+        let day = store.today
+        guard store.settings.shouldAutoPrompt(on: day) else { return }
+        var next = store.settings
+        next.markAutoPrompt(on: day)
+        store.updateSettings { $0 = next }
+    }
+
+    /// 每天第一次点开菜单栏图标时，先出问候页，不出清单。
     var needsPlanToday: Bool {
-        isViewingToday && store.settings.lastPlanDay != store.today.rawValue
+        store.settings.lastPlanDay != store.today.rawValue
     }
 
     func finishPlanning() {
         store.updateSettings { $0.lastPlanDay = store.today.rawValue }
     }
 
-    /// 今天想重新规划一次：清掉标记，下次打开面板先出规划页。
-    func restartPlanningToday() {
+    /// 今天想重新安排一次：清掉标记，下次打开面板先出问候页。
+    func reopenPlanning() {
         store.updateSettings { $0.lastPlanDay = nil }
     }
 
-    /// 规划页只列今天还没做完的，不展示过去完成的。
+    /// 安排窗口左侧：今天排进来、还没做完的。
     var planTasks: [TaskItem] {
         store.tasks(on: store.today).filter { $0.status == .open }
+    }
+
+    var totalOpenCount: Int { store.totalOpenCount }
+
+    /// 输入时找相似的未完成项，避免重复建。
+    func similarUnfinished(for query: String) -> [TaskItem] {
+        TaskMatcher.suggestions(query: query, among: store.state.tasks, limit: 5)
+    }
+
+    func exactUnfinishedMatch(for query: String) -> TaskItem? {
+        TaskMatcher.exactMatch(query: query, among: store.state.tasks)
+    }
+
+    /// 按项目分组的总清单。搜索时标题和项目名都算。
+    func unfinishedGroups(matching query: String) -> [ProjectTaskGroup] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let open = store.openTasks().filter { task in
+            guard !needle.isEmpty else { return true }
+            if TaskMatcher.score(query: needle, candidate: task.title) != nil { return true }
+            guard let name = store.projectName(for: task.projectId) else { return false }
+            return TaskMatcher.score(query: needle, candidate: name) != nil
+        }
+
+        func ordered(_ tasks: [TaskItem]) -> [TaskItem] {
+            tasks.sorted { left, right in
+                if left.group != right.group { return left.group.sortOrder < right.group.sortOrder }
+                if left.sort != right.sort { return left.sort < right.sort }
+                return left.createdAt < right.createdAt
+            }
+        }
+
+        var groups: [ProjectTaskGroup] = []
+        for project in projects {
+            let list = filtered(open, projectId: project.id)
+            if !list.isEmpty {
+                groups.append(ProjectTaskGroup(id: project.id, name: project.name, tasks: ordered(list)))
+            }
+        }
+        let inbox = filtered(open, projectId: nil)
+        if !inbox.isEmpty {
+            groups.append(ProjectTaskGroup(id: "inbox", name: "收集箱", tasks: ordered(inbox)))
+        }
+        return groups
+    }
+
+    private func filtered(_ tasks: [TaskItem], projectId: String?) -> [TaskItem] {
+        tasks.filter { $0.projectId == projectId }
+    }
+
+    /// 把已经存在的一条排进今天；已在今天就不重复加。
+    @discardableResult
+    func addExistingToToday(_ task: TaskItem) -> Bool {
+        guard let current = store.task(withID: task.id) else { return false }
+        if current.focusDate == today {
+            showToast("这条已经在今天了")
+            return true
+        }
+        guard store.setFocus(task.id, on: today) else {
+            if let message = store.lastErrorMessage { showToast(message, seconds: 3.6) }
+            return false
+        }
+        return true
+    }
+
+    /// 右侧点一条：没排进今天的就排进去；已经排进的从今天拿掉（还留在总清单）。
+    func toggleFocus(_ task: TaskItem) {
+        guard let current = store.task(withID: task.id) else { return }
+        let target: DayKey? = current.focusDate == today ? nil : today
+        if !store.setFocus(task.id, on: target), let message = store.lastErrorMessage {
+            showToast(message, seconds: 3.6)
+        }
+    }
+
+    /// 每天第一次的「延续昨天」：把昨天排过、还没做完的再排进今天。
+    func continueFromYesterday() {
+        let outcome = store.continueYesterdayFocus()
+        goTo(store.today)
+        finishPlanning()
+        DispatchQueue.main.async {
+            StatusItemController.shared.fitPopoverIfShown()
+            WindowManager.shared.fitListWindowIfVisible()
+        }
+        if outcome.droppedImportant > 0 {
+            showToast("今天最多 3 个重点，其余的还在总清单里", seconds: 3.6)
+        } else if outcome.moved == 0 {
+            showToast("昨天没有剩下的事，今天从空的开始", seconds: 3.0)
+        }
     }
 
     var hideButtonTitle: String {
@@ -203,16 +314,26 @@ final class AppModel: ObservableObject {
     /// 输入框回车。group 传 nil 就用输入框旁边选的那一档。
     @discardableResult
     func addTask(text: String, group: TaskGroup? = nil, projectId: String? = nil) -> Bool {
+        addTask(text: text, group: group, projectId: projectId, on: viewDate) != nil
+    }
+
+    /// 安排窗口里加一条，固定排进今天。
+    @discardableResult
+    func addTaskForToday(text: String, group: TaskGroup, projectId: String?) -> TaskItem? {
+        addTask(text: text, group: group, projectId: projectId, on: store.today)
+    }
+
+    private func addTask(text: String, group: TaskGroup?, projectId: String?, on day: DayKey) -> TaskItem? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        guard let task = store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: viewDate) else {
+        guard !trimmed.isEmpty else { return nil }
+        guard let task = store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: day) else {
             if let message = store.lastErrorMessage {
                 showToast(message, seconds: 3.4)
             }
-            return false
+            return nil
         }
         if let projectId { store.setProject(task.id, to: projectId) }
-        return true
+        return task
     }
 
     func projectId(named name: String) -> String? {
@@ -220,7 +341,10 @@ final class AppModel: ObservableObject {
     }
 
     func toggle(_ task: TaskItem) {
-        store.toggleDone(task.id)
+        guard store.toggleDone(task.id) else {
+            if let message = store.lastErrorMessage { showToast(message, seconds: 3.6) }
+            return
+        }
         let progress = store.progress(on: viewDate)
         if !task.isDone, progress.total > 0, progress.done == progress.total {
             showToast("这天都做完了，可以收工")
@@ -264,7 +388,9 @@ final class AppModel: ObservableObject {
 
     /// 拖动：挪到某组第几位；落到另一组就等于改重要性。
     func move(_ id: String, to group: TaskGroup, at index: Int) {
-        store.moveTask(id, toGroup: group, at: index)
+        if !store.moveTask(id, toGroup: group, at: index), let message = store.lastErrorMessage {
+            showToast(message, seconds: 3.6)
+        }
     }
 
     func isCollapsed(_ group: TaskGroup) -> Bool {
@@ -291,7 +417,10 @@ final class AppModel: ObservableObject {
 
     func undoDelete() {
         guard let id = lastDeletedID else { return }
-        store.restoreTask(id)
+        guard store.restoreTask(id) else {
+            if let message = store.lastErrorMessage { showToast(message, seconds: 3.6) }
+            return
+        }
         lastDeletedID = nil
         showToast("恢复了", seconds: 1.6)
     }

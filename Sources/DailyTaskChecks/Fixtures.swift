@@ -10,12 +10,12 @@ enum Fixtures {
         return key
     }
 
-    static func date(_ raw: String, hour: Int = 9) -> Date {
+    static func date(_ raw: String, hour: Int = 9, minute: Int = 0) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         var components = calendar.dateComponents([.year, .month, .day], from: noon(of: raw))
         components.hour = hour
-        components.minute = 0
+        components.minute = minute
         return calendar.date(from: components) ?? Date()
     }
 
@@ -37,6 +37,8 @@ enum Fixtures {
         group: TaskGroup = .normal,
         status: TaskStatus = .open,
         carried: Int = 0,
+        focusDate: String? = nil,
+        focused: Bool = true,
         projectId: String? = nil,
         doneAt: Date? = nil,
         id: String? = nil
@@ -48,6 +50,7 @@ enum Fixtures {
             group: group,
             projectId: projectId,
             date: date,
+            focusDate: focused ? (focusDate.map(self.day) ?? date) : nil,
             carried: carried,
             status: status,
             createdAt: self.date(day),

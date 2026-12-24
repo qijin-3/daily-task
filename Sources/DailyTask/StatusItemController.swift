@@ -71,12 +71,17 @@ final class StatusItemController: NSObject {
     }
 
     func toggle() {
-        guard let button = item?.button, let model else { return }
         if let popover, popover.isShown {
             close()
             return
         }
+        _ = showPopover()
+    }
 
+    @discardableResult
+    private func showPopover() -> Bool {
+        guard let button = item?.button, button.window != nil, let model, !(popover?.isShown ?? false)
+        else { return false }
         let panel = MenuBarPanel(model: model) { [weak self] in self?.close() }
         let controller = NSHostingController(rootView: panel)
         controller.view.layoutSubtreeIfNeeded()
@@ -102,12 +107,38 @@ final class StatusItemController: NSObject {
                 pop.contentSize = NSSize(width: Metrics.panelWidth, height: height)
             }
         }
+        return true
+    }
+
+    /// 到每天的「新的一天开始时间」自动弹一次；同一天只弹一次。
+    func showDailyPromptIfNeeded() {
+        guard let model, model.settings.shouldAutoPrompt(on: model.today) else { return }
+        if popover?.isShown == true {
+            // 用户刚好已经自己点开了问候页，不用再弹一次。
+            model.markAutoPromptShown()
+            return
+        }
+        guard !WindowManager.shared.isPlanningWindowVisible, NSApp.modalWindow == nil else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        if showPopover(), popover?.isShown == true {
+            model.markAutoPromptShown()
+        } else {
+            close()
+        }
     }
 
     func close() {
         popover?.performClose(nil)
         popover = nil
         hosting = nil
+    }
+
+    /// 弹窗内容切换后（例如点了「延续昨天」），按新内容重新贴合高度。
+    func fitPopoverIfShown() {
+        guard let popover, popover.isShown, let hosting else { return }
+        hosting.view.layoutSubtreeIfNeeded()
+        let height = max(hosting.view.fittingSize.height, 320)
+        popover.contentSize = NSSize(width: Metrics.panelWidth, height: height)
     }
 
     // MARK: - 右键菜单

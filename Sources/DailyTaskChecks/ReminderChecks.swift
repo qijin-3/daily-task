@@ -26,6 +26,16 @@ enum ReminderChecks {
         expectEqual(none.first?.minute, 30)
         expectEqual(none.map(\.day.rawValue), (0..<7).map { today.adding(days: $0).rawValue })
 
+        // 新版：还没进入今天时，不把「没安排」说成「都做完了」。
+        let unplanned = ReminderPlanner.plans(
+            today: today,
+            openCounts: [:],
+            hour: 21,
+            minute: 0,
+            plannedToday: false
+        )
+        expectEqual(unplanned.first?.text, "今天还没有安排 · 要不要更新一下清单？")
+
         // 一天的边界：0 点排到 23:59 也不跨天。
         let late = ReminderPlanner.plans(today: today, openCounts: counts, hour: 23, minute: 59)
         expectEqual(late.first?.hour, 23)

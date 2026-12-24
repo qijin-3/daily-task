@@ -119,9 +119,9 @@ struct EmptyStateView: View {
         VStack(spacing: 5) {
             switch kind {
             case .todayEmpty:
-                title("今天还是空的")
-                line("在下面输入一行，回车就加进来。")
-                line("昨天没做完的会自动顺延到这里。")
+                title("今天还没安排")
+                line("在下面写一件今天想做的事。")
+                line("想从总清单里挑？点右上角的「安排今天」。")
             case .futureEmpty:
                 title("这天还没排事情")
                 line("直接输入，提前把要做的事排进来。")
@@ -161,7 +161,7 @@ struct EmptyStateView: View {
     }
 }
 
-/// 底部输入框左边的分组开关：点一下切换 重要 → 正常 → 关注。
+/// 底部输入框左边的分组开关：点一下切换 正常 → 重点 → 关注 → 正常。
 struct GroupToggle: View {
     @Binding var selected: TaskGroup
 
@@ -192,8 +192,8 @@ struct GroupToggle: View {
             )
         }
         .buttonStyle(.plain)
-        .help("点一下切换：重要 → 正常 → 关注")
-        .accessibilityLabel("重要性：\(selected.displayName)。点一下切到下一档")
+        .help("点一下切换：正常 → 重点 → 关注")
+        .accessibilityLabel("分组：\(selected.displayName)。点一下切到下一档")
     }
 
     private var dotColor: Color {

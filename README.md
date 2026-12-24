@@ -13,7 +13,11 @@ macOS 菜单栏里的每日任务工具。数据存纯文本，同步到任意 W
 ## 现在能做什么
 
 - 菜单栏小窗记任务、勾选、翻日期
-- 未完成的自动顺延到第二天
+- 每天先安排：问候页 → 两列窗口挑今天要做的 → 进入今天
+- 到「新的一天开始时间」自动弹出今天的安排；时间可设到分钟
+- 装上新版本后，第一次打开会强制重新安排一次
+- 没做完的留在总清单（最多 99 条），不自动堆到第二天；每天最多 3 个重点
+- 安排窗口输入时找相似的旧任务，避免重复建
 - 按天生成记录快照
 - 项目视图与进度
 - WebDAV 同步：自动 / 手动 / 定时三种方式（坚果云、Nextcloud、群晖都行）
@@ -41,7 +45,7 @@ open .build/ZenDay.app
 
 ## 让 AI 来控制（MCP）
 
-App 里自带一个 MCP 服务，AI 可以读清单、加任务、勾完成、改重要性/项目。
+App 里自带一个 MCP 服务，AI 可以读今天的清单和总清单、加任务、勾完成、改分组/项目。
 
 在 AI 客户端的 MCP 配置里加：
 
@@ -55,7 +59,7 @@ App 里自带一个 MCP 服务，AI 可以读清单、加任务、勾完成、�
 }
 ```
 
-可用工具：`today_summary`、`list_tasks`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
+可用工具：`today_summary`、`list_tasks`、`list_unfinished`、`add_task`、`complete_task`、`reopen_task`、`set_group`、`set_project`、`list_projects`、`create_project`、`get_task`。
 
 ## 版本
 

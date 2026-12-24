@@ -26,21 +26,22 @@ enum MarkdownChecks {
         )
 
         expect(text.contains("# 2026-12-01 周二 · 完成 1/4"), "today.md 标题要带完成数，实际：\(text.prefix(60))")
-        expect(text.contains("## 重要"), "要分组")
+        expect(text.contains("## 重点"), "要分组")
         expect(text.contains("## 正常"))
         expect(text.contains("## 关注"), "关注也要有分组")
         expect(text.contains("- [x] 回邮件给张总"), "做完的用 [x]")
-        expect(text.contains("- [ ] 交报销单 #日常 顺延 2 天"), "项目名和顺延天数要写出来")
+        expect(text.contains("- [ ] 交报销单 #日常"), "项目名要写出来")
+        expectFalse(text.contains("顺延"), "新版不再写顺延天数")
         expect(text.contains("- [ ] 买牛奶"))
         expectFalse(text.contains("不做了"), "删掉的不该出现在 today.md")
         expectFalse(text.contains("明天的事"), "别的日子的任务不该混进来")
 
-        // 顺序：重要 → 正常 → 关注。
-        let importantIndex = text.range(of: "## 重要")?.lowerBound
+        // 顺序：重点 → 正常 → 关注。
+        let importantIndex = text.range(of: "## 重点")?.lowerBound
         let normalIndex = text.range(of: "## 正常")?.lowerBound
         let watchingIndex = text.range(of: "## 关注")?.lowerBound
         expect(importantIndex != nil && normalIndex != nil && watchingIndex != nil
-            && importantIndex! < normalIndex! && normalIndex! < watchingIndex!, "分组要按重要、正常、关注排")
+            && importantIndex! < normalIndex! && normalIndex! < watchingIndex!, "分组要按重点、正常、关注排")
     }
 
     private static func emptyTodayDocument() {
@@ -69,7 +70,8 @@ enum MarkdownChecks {
         let text = MarkdownRenderer.dayDocument(snapshot: snapshot, projectNames: ["p_daily": "日常"])
         expect(text.contains("# 2026-12-01 周二 · 排了 3 条 · 做完 1 条"))
         expect(text.contains("- [x] 回邮件"))
-        expect(text.contains("- [ ] 交报销单 #日常 顺延到 2026-12-02（累计 3 天）"))
+        expect(text.contains("- [ ] 交报销单 #日常"))
+        expectFalse(text.contains("顺延"), "新版的日子记录不再写顺延到哪天")
         expect(text.contains("（已删除）"))
         expect(text.contains("事后按任务反推"), "补出来的快照要标出来")
     }
@@ -90,17 +92,19 @@ enum MarkdownChecks {
 
         let text = MarkdownRenderer.projectDocument(project: project, tasks: [open, done, other])
         expect(text.contains("# 日常 · 2 条任务 · 1 条完成"))
-        expect(text.contains("- [ ] 交报销单（2026-12-01） 顺延 2 天"))
-        expect(text.contains("- [x] 写周报（2026-11-28）"))
+        expect(text.contains("- [ ] 交报销单（排期 2026-12-01）"))
+        expect(text.contains("- [x] 写周报（排期 2026-11-28）"))
         expectFalse(text.contains("别的项目"), "别的项目的任务不该混进来")
     }
 
     private static func schemaDocument() {
         let text = MarkdownRenderer.schemaDocument()
-        for key in ["state.json", "today.md", "days/", "inbox/", "projectId", "carried", "status", "source"] {
+        for key in ["state.json", "today.md", "days/", "inbox/", "projectId", "focusDate", "carried", "status", "source"] {
             expect(text.contains(key), "SCHEMA.md 要说明 \(key)")
         }
-        expect(text.contains("[重要]"), "要写清 agent 怎么加重要任务")
+        expect(text.contains("[重点]"), "要写清 agent 怎么加重点任务")
+        expect(text.contains("99"), "要写清总清单上限")
+        expect(text.contains("3"), "要写清每天重点最多 3 个")
     }
 }
 
@@ -128,6 +132,8 @@ enum InboxChecks {
         expectEqual(result.tasks.first?.group, .important)
         expectEqual(result.tasks.first?.projectName, "日常")
         expectEqual(result.tasks.last?.title, "买牛奶")
+        expectEqual(result.taskFiles.count, 4, "每条任务都要记得自己来自哪份 inbox 文件")
+        expectEqual(result.taskFiles.first, "agent-20261201-2130-8f2a.txt")
         expectEqual(result.rejected.count, 1, "去掉标记和项目名后没内容，才算看不懂")
         expectEqual(result.rejected.first?.line, "- #只有项目名")
         expectEqual(result.rejected.first?.file, "agent-20261201-2140-1a2b.txt")
@@ -143,6 +149,19 @@ enum InboxChecks {
         )
 
         expectEqual(InboxProcessor.summary(for: result), "agent 加了 4 条，有 1 行没看懂")
+        expectEqual(
+            InboxProcessor.summary(for: result, added: 3, failed: 1),
+            "agent 加了 3 条，有 1 条没加进去，先存到一边了，有 1 行没看懂"
+        )
+        expectEqual(
+            InboxProcessor.archiveDestination(
+                forFile: "agent-20261201-2130-8f2a.txt",
+                rejected: result.rejected,
+                failedFiles: ["agent-20261201-2130-8f2a.txt"]
+            ),
+            .rejected,
+            "因为清单满了没加进去的，也要留在 rejected"
+        )
         expectNil(InboxProcessor.summary(for: InboxResult()), "没东西就别提示")
 
         // 全是标题行、空文件：不报错，也不产生任务。
