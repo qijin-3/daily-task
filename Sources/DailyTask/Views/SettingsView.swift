@@ -267,12 +267,9 @@ struct SettingsScreen: View {
             .foregroundStyle(Palette.tertiary)
             Spacer()
             if let latest = updates.latestVersion {
-                Button("有新版本 \(latest)") {
-                    if let url = updates.releaseURL { NSWorkspace.shared.open(url) }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 11))
-                .foregroundStyle(Palette.accent)
+                Text("有新版本 \(latest)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Palette.accent)
                 Button("立即更新") { updates.installLatest() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold))
@@ -296,7 +293,7 @@ struct SettingsScreen: View {
             .font(.system(size: 11))
             .foregroundStyle(Palette.secondary)
             .disabled(updates.state == .checking)
-            .help("去 GitHub 看有没有新版本")
+            .help("检查有没有新版本")
             if updates.state == .upToDate {
                 Text("已是最新")
                     .font(.system(size: 11))

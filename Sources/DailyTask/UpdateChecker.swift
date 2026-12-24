@@ -23,7 +23,6 @@ final class UpdateChecker: ObservableObject {
     }
 
     @Published private(set) var latestVersion: String?
-    @Published private(set) var releaseURL: URL?
     @Published private(set) var state: CheckState = .idle
     @Published private(set) var installState: InstallState = .idle
     private var zipURL: URL?
@@ -57,19 +56,16 @@ final class UpdateChecker: ObservableObject {
                     return
                 }
                 let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                let html = (object["html_url"] as? String).flatMap(URL.init)
                 let assets = object["assets"] as? [[String: Any]] ?? []
                 let zip = assets.first { asset in
                     (asset["name"] as? String)?.hasSuffix(".zip") == true
                 }.flatMap { ($0["browser_download_url"] as? String).flatMap(URL.init) }
                 if Self.isNewer(latest, than: self.currentVersion) {
                     self.latestVersion = latest
-                    self.releaseURL = html
                     self.zipURL = zip
                     self.state = .idle
                 } else {
                     self.latestVersion = nil
-                    self.releaseURL = nil
                     self.state = .upToDate
                 }
             }
