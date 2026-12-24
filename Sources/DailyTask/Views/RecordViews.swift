@@ -1,7 +1,7 @@
 import SwiftUI
 import DailyTaskKit
 
-/// 记录：最近 7 天各排了几条、做完几条。只读。
+/// 记录：最近 30 天各排了几条、做完几条，加一张每天完成数的折线图。只读。
 struct RecordScreen: View {
     @ObservedObject var model: AppModel
     let onPickDay: (DayKey) -> Void
@@ -9,25 +9,29 @@ struct RecordScreen: View {
     private var days: [DayKey] { model.recentDays }
 
     /// 这 7 天做完几条。只累加做完的：顺延的任务每天都会再出现，按「排了几条」累加会重复。
-    private var weekDone: Int {
+    private var rangeDone: Int {
         days.reduce(0) { total, day in total + (model.progress(for: day)?.done ?? 0) }
     }
 
     private var hasRecords: Bool {
-        days.contains { (model.progress(for: $0)?.total ?? 0) > 0 }
+        model.startDay != nil
     }
 
-    /// 再往前 7 天做完几条；那几天完全没记录时返回 nil，趋势句不显示。
+    /// 再往前同样长的一段做完几条；那几天完全没记录时返回 nil，趋势句不显示。
     private var previousDone: Int? {
         var sum = 0
         var any = false
-        for day in model.previousWeekDays {
+        for day in model.previousRecordDays {
             if let progress = model.progress(for: day) {
                 sum += progress.done
                 any = true
             }
         }
         return any ? sum : nil
+    }
+
+    private var chartPoints: [RecordDayPoint] {
+        days.map { RecordDayPoint(day: $0, done: model.progress(for: $0)?.done ?? 0) }
     }
 
     var body: some View {
@@ -39,10 +43,26 @@ struct RecordScreen: View {
                     .foregroundStyle(Palette.tertiary)
             } else {
                 CompletionSummaryView(
-                    done: weekDone,
+                    done: rangeDone,
                     previousDone: previousDone,
-                    compareLabel: "前 7 天"
+                    compareLabel: "前 \(days.count) 天"
                 )
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardSurface()
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("最近 \(days.count) 天完成数")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Palette.secondary)
+                        Spacer()
+                        Text("每天做完几条")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(Palette.tertiary)
+                    }
+                    RecordChartView(points: chartPoints)
+                }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cardSurface()

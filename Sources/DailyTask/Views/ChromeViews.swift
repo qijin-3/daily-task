@@ -121,7 +121,7 @@ struct EmptyStateView: View {
             case .todayEmpty:
                 title("今天还没安排")
                 line("在下面写一件今天想做的事。")
-                line("想从总清单里挑？点右上角的「安排今天」。")
+                line("想从总清单里挑？去 设置 → 重新安排今天。")
             case .futureEmpty:
                 title("这天还没排事情")
                 line("直接输入，提前把要做的事排进来。")

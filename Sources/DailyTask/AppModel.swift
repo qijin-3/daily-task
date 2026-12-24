@@ -170,6 +170,18 @@ final class AppModel: ObservableObject {
         store.tasks(on: store.today).filter { $0.status == .open }
     }
 
+    /// 安排窗口右侧顶部的快捷块：昨天排过、还没做完、也还没排进今天的。
+    var yesterdayUnfinished: [TaskItem] {
+        let yesterday = store.today.adding(days: -1, calendar: store.calendar)
+        return store.openTasks()
+            .filter { $0.focusDate == yesterday }
+            .sorted { left, right in
+                if left.group != right.group { return left.group.sortOrder < right.group.sortOrder }
+                if left.sort != right.sort { return left.sort < right.sort }
+                return left.createdAt < right.createdAt
+            }
+    }
+
     var totalOpenCount: Int { store.totalOpenCount }
 
     /// 输入时找相似的未完成项，避免重复建。
@@ -263,10 +275,14 @@ final class AppModel: ObservableObject {
 
     // MARK: - 记录与项目
 
-    var recentDays: [DayKey] { store.recentDays(7) }
+    static let recordWindowDays = 30
 
-    /// 记录页趋势对比用：再往前 7 天（从早到晚）。
-    var previousWeekDays: [DayKey] { Array(store.recentDays(14).prefix(7)) }
+    var recentDays: [DayKey] { store.recentDays(Self.recordWindowDays) }
+
+    /// 记录页折线图和趋势对比用：再往前同样长的一段（从早到晚）。
+    var previousRecordDays: [DayKey] {
+        Array(store.recentDays(Self.recordWindowDays * 2).prefix(Self.recordWindowDays))
+    }
 
     /// App 是从哪天开始用的：最早的一份快照，或最早那条任务的原始日期。
     var startDay: DayKey? {

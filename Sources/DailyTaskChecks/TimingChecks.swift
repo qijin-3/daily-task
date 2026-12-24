@@ -74,14 +74,14 @@ enum TimingChecks {
             lastAutoPromptDay: "2026-12-02",
             lastLaunchedVersion: "0.8.1"
         )
-        expect(settings.markLaunched(version: "0.9.0"), "换版本要触发一次")
+        expect(settings.markLaunched(version: "0.9.1"), "换版本要触发一次")
         expectNil(settings.lastPlanDay, "换版本后今天重新安排")
         expectNil(settings.lastAutoPromptDay, "换版本后允许自动弹一次")
-        expectEqual(settings.lastLaunchedVersion, "0.9.0")
+        expectEqual(settings.lastLaunchedVersion, "0.9.1")
 
         settings.lastPlanDay = "2026-12-02"
         settings.lastAutoPromptDay = "2026-12-02"
-        expectFalse(settings.markLaunched(version: "0.9.0"), "同一个版本重启不再强制")
+        expectFalse(settings.markLaunched(version: "0.9.1"), "同一个版本重启不再强制")
         expectEqual(settings.lastPlanDay, "2026-12-02", "同版本重启不打乱已经进入的今天")
     }
 

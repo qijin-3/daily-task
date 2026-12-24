@@ -21,6 +21,8 @@ struct PlanBacklogColumn: View {
         !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var yesterdayTasks: [TaskItem] { model.yesterdayUnfinished }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -85,6 +87,9 @@ struct PlanBacklogColumn: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if !searching, !yesterdayTasks.isEmpty {
+                        yesterdaySection
+                    }
                     ForEach(groups) { group in
                         groupHeader(group)
                         if searching || expanded.contains(group.id) {
@@ -97,6 +102,36 @@ struct PlanBacklogColumn: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 「昨天没做完」置顶一块：点一条就排进今天，不用先展开项目。
+    private var yesterdaySection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("昨天没做完")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                Text("\(yesterdayTasks.count)")
+                    .font(Typo.groupCount)
+                    .foregroundStyle(Palette.secondary)
+                Spacer()
+                Text("点一条排进今天")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Palette.tertiary)
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 3)
+
+            ForEach(yesterdayTasks) { task in
+                BacklogTaskRow(task: task, isFocusedToday: false) {
+                    model.toggleFocus(task)
+                }
+            }
+
+            DashedDivider()
+                .padding(.top, 6)
+                .padding(.bottom, 4)
         }
     }
 

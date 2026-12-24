@@ -110,7 +110,7 @@ enum PreviewRenderer {
         try render(
             MainWindow(model: recordsModel, state: recordsState),
             name: "11-records",
-            height: 460,
+            height: 820,
             width: 560,
             to: directory
         )

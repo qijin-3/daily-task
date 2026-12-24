@@ -80,10 +80,16 @@ struct PlanFocusRow: View {
                 .font(Typo.rowTitle)
                 .foregroundStyle(Palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
+                .onDrag { NSItemProvider(object: task.id as NSString) }
             if let projectName {
                 ProjectTag(name: projectName)
             }
             Spacer(minLength: 8)
+            DragGrip()
+                .frame(width: 10, height: 18)
+                .opacity(hovering ? 0.9 : 0)
+                .help("拖到别的分组或位置")
+                .onDrag { NSItemProvider(object: task.id as NSString) }
             Button(action: onRemove) {
                 Text("×")
                     .font(.system(size: 14))
@@ -101,6 +107,12 @@ struct PlanFocusRow: View {
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(hovering ? Palette.hover : Color.clear)
+        )
+        .background(
+            // 空白处也能拖。
+            Color.clear
+                .contentShape(Rectangle())
+                .onDrag { NSItemProvider(object: task.id as NSString) }
         )
         .onHover { hovering = $0 }
     }

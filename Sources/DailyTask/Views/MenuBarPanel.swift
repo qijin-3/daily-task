@@ -1,13 +1,10 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
-import Combine
 import DailyTaskKit
 
 /// 菜单栏弹出的小窗：一天的清单。
 struct MenuBarPanel: View {
     @ObservedObject var model: AppModel
-    @ObservedObject var sync = SyncCoordinator.shared
     /// 菜单栏弹层/清单窗口关闭时调用；不再依赖 SwiftUI 的 dismiss。
     var onDismiss: () -> Void = {}
     @FocusState private var inputFocused: Bool
@@ -63,7 +60,7 @@ struct MenuBarPanel: View {
             DateBarView(model: model) {
                 inlineBar
             }
-            .padding(.top, 4)
+            .padding(.top, 10)
             if model.isCalendarOpen {
                 CalendarPanel(
                     today: model.today,

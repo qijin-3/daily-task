@@ -74,14 +74,30 @@ struct PlanLeftColumn: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(TaskGroup.allCases, id: \.self) { group in
                             let items = todayOpen.filter { $0.group == group }
-                            if !items.isEmpty {
-                                groupLabel(group, count: items.count)
+                            groupLabel(group, count: items.count)
+                                .onDrop(of: [.plainText], isTargeted: nil) { providers, _ in
+                                    handleDrop(providers) { id in
+                                        model.move(id, to: group, at: items.count)
+                                    }
+                                }
+                            if items.isEmpty {
+                                Text("拖一条到这里")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(Palette.tertiary)
+                                    .padding(.vertical, 5)
+                            } else {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { index, task in
                                     PlanFocusRow(
                                         task: task,
                                         projectName: model.projectName(for: task),
                                         onRemove: { removeFromToday(task) }
                                     )
+                                    .onDrop(of: [.plainText], isTargeted: nil) { providers, location in
+                                        handleDrop(providers) { id in
+                                            let after = location.y > 16
+                                            model.move(id, to: group, at: after ? index + 1 : index)
+                                        }
+                                    }
                                     .id(task.id)
                                     if index < items.count - 1 {
                                         DashedDivider()
@@ -287,5 +303,15 @@ struct PlanLeftColumn: View {
         if !model.store.setFocus(task.id, on: nil), let message = model.store.lastErrorMessage {
             model.showToast(message, seconds: 3.2)
         }
+    }
+
+    /// 拖过来的任务 id。
+    private func handleDrop(_ providers: [NSItemProvider], action: @escaping (String) -> Void) -> Bool {
+        guard let provider = providers.first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let id = object as? String else { return }
+            DispatchQueue.main.async { action(id) }
+        }
+        return true
     }
 }

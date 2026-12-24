@@ -120,6 +120,8 @@ enum PlanChecks {
         let normal = try require(store.addTask(text: "正常一条"))
         expectFalse(store.setGroup(normal.id, to: .important), "改成重点也要守住上限")
         expectEqual(store.task(withID: normal.id)?.group, .normal)
+        expectFalse(store.moveTask(normal.id, toGroup: .important, at: 0), "拖进重点组也要守住上限")
+        expectEqual(store.task(withID: normal.id)?.group, .normal)
 
         store.toggleDone(a.id)
         expect(store.setGroup(normal.id, to: .important), "做完一个重点，就能补一个")

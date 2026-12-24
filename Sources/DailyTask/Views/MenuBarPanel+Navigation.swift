@@ -6,28 +6,6 @@ extension MenuBarPanel {
     /// 右上角那组：项目 / 记录 / 设置，都用图标。
     var entries: some View {
         HStack(spacing: 12) {
-            if model.isViewingToday {
-                Button("安排今天") { openPlanning() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Palette.secondary)
-                    .help("从总清单里挑今天要做的，或补一条")
-            }
-            if sync.status != .off {
-                // 同步出问题时红点就是出口：点了直接去设置页改密码、重试。
-                Button {
-                    openMain(.settings)
-                } label: {
-                    Circle()
-                        .fill(sync.status.isFailure ? Palette.accent : Palette.secondary)
-                        .frame(width: 5, height: 5)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("\(sync.status.text)。点去设置。")
-                .accessibilityLabel("同步状态：\(sync.status.text)")
-            }
             entryIcon(.folderSimple, help: "项目") { openMain(.projects) }
             entryIcon(.chartBar, help: "记录") { openMain(.records) }
             entryIcon(.gear, help: "设置") { openMain(.settings) }
