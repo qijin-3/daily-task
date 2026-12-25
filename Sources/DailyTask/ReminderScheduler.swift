@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         MainActor.assumeIsolated {
             AppModel.shared.prepareForLaunch(version: version)
+            WidgetRefresh.start()
         }
         RolloverTicker.shared.start(store: AppModel.shared.store, model: AppModel.shared)
         SyncCoordinator.shared.start(model: AppModel.shared)
@@ -135,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// MCP 服务写完后发通知，App 重新读盘。
     private func listenForMCPWrites() {
         DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.jin.dailytask.reloadFromDisk"),
+            forName: DailyTaskCrossProcess.reloadNotificationName,
             object: nil,
             queue: .main
         ) { _ in
@@ -143,6 +144,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 AppModel.shared.reloadFromDisk()
             }
         }
+        // 小组件在沙盒里，有的系统上分布式通知发不出来；达尔文通知兜底。
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            nil,
+            { _, _, _, _, _ in
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        AppModel.shared.reloadFromDisk()
+                    }
+                }
+            },
+            DailyTaskCrossProcess.darwinReloadName as CFString,
+            nil,
+            .deliverImmediately
+        )
     }
 
     func userNotificationCenter(

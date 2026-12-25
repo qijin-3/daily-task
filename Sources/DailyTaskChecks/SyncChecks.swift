@@ -181,9 +181,11 @@ enum SyncChecks {
         expectEqual(report.rejectedLineCount, 1, "b.txt 那行看不懂")
         expectEqual(report.message, "agent 加了 2 条，有 1 行没看懂")
 
-        // 任务真的进了清单，来源标 agent。
-        let added = store.tasks(on: Fixtures.day("2026-12-01"))
+        // 任务真的进了总清单，来源标 agent；新任务不自动排进今天。
+        let added = store.openTasks()
         expectEqual(added.count, 2)
+        expect(added.allSatisfy { $0.focusDate == nil }, "agent 新加的任务只进总清单")
+        expect(store.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "今天的清单没有被自动塞进来")
         expectEqual(added.first(where: { $0.title == "交报销单" })?.group, .important)
         expectEqual(added.first(where: { $0.title == "交报销单" })?.source, .agent)
         expectEqual(store.projectName(for: added.first(where: { $0.title == "交报销单" })?.projectId), "日常", "项目不存在要自动建")
@@ -274,7 +276,15 @@ enum SyncChecks {
             return
         }
         expect(thirdReport.uploadedFiles.contains("state.json"), "内容变了要重传 state.json")
-        expect(thirdReport.uploadedFiles.contains("today.md"), "内容变了要重传 today.md")
+        expectFalse(thirdReport.uploadedFiles.contains("today.md"), "只记到总清单的任务不改 today.md")
+
+        _ = store.addPlannedTask(text: "排进今天", on: Fixtures.day("2026-12-01"))
+        let fourth = runSync(service)
+        guard case .success(let fourthReport) = fourth else {
+            expect(false, "第四次同步应该成功")
+            return
+        }
+        expect(fourthReport.uploadedFiles.contains("today.md"), "排进今天的任务改了 today.md，要重传")
         StubURLProtocol.reset()
     }
 }

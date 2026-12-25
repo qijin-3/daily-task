@@ -225,7 +225,7 @@ struct SettingsScreen: View {
                 .frame(width: 96)
                 Spacer()
             }
-            Text("到点会自动弹出今天的安排，也算新的一天开始。在那之前记的事还算前一天。")
+            Text("到点就算新的一天开始，不会自动弹窗。在那之前记的事还算前一天。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
         }
@@ -303,7 +303,7 @@ struct SettingsScreen: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Palette.accent)
             }
-            Text("版本 \(updates.currentVersion) · 菜单栏版")
+            Text("版本 \(updates.currentVersion) · 菜单栏 + 小组件")
                 .font(.system(size: 11))
                 .foregroundStyle(Palette.tertiary)
         }

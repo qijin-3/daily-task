@@ -142,15 +142,6 @@ final class AppModel: ObservableObject {
         store.updateSettings { $0 = next }
     }
 
-    /// 记下今天已经自动弹过安排，别在同一个日子里反复弹。
-    func markAutoPromptShown() {
-        let day = store.today
-        guard store.settings.shouldAutoPrompt(on: day) else { return }
-        var next = store.settings
-        next.markAutoPrompt(on: day)
-        store.updateSettings { $0 = next }
-    }
-
     /// 每天第一次点开菜单栏图标时，先出问候页，不出清单。
     var needsPlanToday: Bool {
         store.settings.lastPlanDay != store.today.rawValue
@@ -244,6 +235,13 @@ final class AppModel: ObservableObject {
         return true
     }
 
+    /// 从今天拿掉，还留在总清单里。
+    func removeFromToday(_ task: TaskItem) {
+        if !store.setFocus(task.id, on: nil), let message = store.lastErrorMessage {
+            showToast(message, seconds: 3.6)
+        }
+    }
+
     /// 右侧点一条：没排进今天的就排进去；已经排进的从今天拿掉（还留在总清单）。
     func toggleFocus(_ task: TaskItem) {
         guard let current = store.task(withID: task.id) else { return }
@@ -327,22 +325,37 @@ final class AppModel: ObservableObject {
 
     // MARK: - 写
 
-    /// 输入框回车。group 传 nil 就用输入框旁边选的那一档。
+    /// 随手记：只进总清单，不自动排进今天。group 传 nil 就用输入框旁边选的那一档。
     @discardableResult
     func addTask(text: String, group: TaskGroup? = nil, projectId: String? = nil) -> Bool {
-        addTask(text: text, group: group, projectId: projectId, on: viewDate) != nil
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let task = store.addTask(
+            text: trimmed,
+            defaultGroup: group ?? selectedGroup,
+            date: store.today
+        ) else {
+            if let message = store.lastErrorMessage {
+                showToast(message, seconds: 3.4)
+            }
+            return false
+        }
+        if let projectId { store.setProject(task.id, to: projectId) }
+        return true
     }
 
     /// 安排窗口里加一条，固定排进今天。
     @discardableResult
     func addTaskForToday(text: String, group: TaskGroup, projectId: String?) -> TaskItem? {
-        addTask(text: text, group: group, projectId: projectId, on: store.today)
+        addPlannedTask(text: text, group: group, projectId: projectId, on: store.today)
     }
 
-    private func addTask(text: String, group: TaskGroup?, projectId: String?, on day: DayKey) -> TaskItem? {
+    /// 明确排到某一天（查看未来某天时在清单底部提前排）。
+    @discardableResult
+    func addPlannedTask(text: String, group: TaskGroup?, projectId: String?, on day: DayKey) -> TaskItem? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        guard let task = store.addTask(text: trimmed, defaultGroup: group ?? selectedGroup, date: day) else {
+        guard let task = store.addPlannedTask(text: trimmed, defaultGroup: group ?? selectedGroup, on: day) else {
             if let message = store.lastErrorMessage {
                 showToast(message, seconds: 3.4)
             }
@@ -383,7 +396,7 @@ final class AppModel: ObservableObject {
         store.addProject(named: name)?.id
     }
 
-    /// 项目页直接加一条任务到今天，并挂到该项目。
+    /// 项目页直接加一条任务到总清单，并挂到该项目；不自动排进今天。
     @discardableResult
     func addTaskToProject(_ text: String, projectId: String?) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

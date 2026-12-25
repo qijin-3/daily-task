@@ -3,7 +3,9 @@
 # 输出到 docs/screens/rendered/（不是产品功能）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/env.sh
 OUT="docs/screens/rendered"
 mkdir -p "${OUT}"
 swift build --product DailyTask >/dev/null
-./.build/debug/DailyTask --render-previews "${OUT}"
+# 渲染自检不碰真实数据，也不该被正在跑的 App 拦下来。
+DAILYTASK_ALLOW_MULTIPLE=1 ./.build/debug/DailyTask --render-previews "${OUT}"

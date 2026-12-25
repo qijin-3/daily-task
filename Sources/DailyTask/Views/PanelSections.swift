@@ -126,7 +126,7 @@ struct PanelFooter: View {
     }
 
     private var inputField: some View {
-        TextField(model.isViewingToday ? "要做的事…" : "提前排一件…", text: $draft)
+        TextField(model.isViewingToday ? "记到总清单…" : "提前排一件…", text: $draft)
             .textFieldStyle(.plain)
             .font(Typo.input)
             .foregroundStyle(Palette.ink)
@@ -187,7 +187,14 @@ struct PanelFooter: View {
             }
             text = token.base
         }
-        guard model.addTask(text: text, group: group, projectId: projectId) else { return }
+        if model.isViewingToday {
+            // 今天这里只是随手记：进总清单，不自动排进今天。
+            guard model.addTask(text: text, group: group, projectId: projectId) else { return }
+            model.showToast("已记到总清单，安排今天时再排进来", seconds: 3.4)
+        } else {
+            guard model.addPlannedTask(text: text, group: group, projectId: projectId, on: model.viewDate) != nil
+            else { return }
+        }
         draft = ""
         pendingProjectId = nil
         pendingProjectName = nil

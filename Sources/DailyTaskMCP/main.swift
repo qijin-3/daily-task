@@ -6,7 +6,7 @@ import DailyTaskKit
 /// AI 客户端把 `DailyTaskMCP` 当命令启动，就能读今天的清单、加任务、勾完成、
 /// 改重要性/项目。写入落在本机数据目录，写完通知正在跑的 App 重新读盘。
 final class MCPServer {
-    static let version = "0.9.1"
+    static let version = "0.10.0"
     private let paths = StorePaths.default
     private let storage = LocalFileStorage()
 
@@ -330,14 +330,14 @@ final class MCPServer {
         ],
         [
             "name": "add_task",
-            "description": "加一条任务。默认今天、正常重要性；可以挂项目。",
+            "description": "加一条任务到总清单（不会自动进今天；进今天要用户在安排窗口挑或右键添加到今日）。默认正常重要性；可以挂项目。",
             "inputSchema": [
                 "type": "object",
                 "properties": [
                     "title": ["type": "string"],
                     "group": ["type": "string", "enum": ["important", "normal", "watching"]],
                     "project": ["type": "string"],
-                    "date": ["type": "string", "description": "YYYY-MM-DD，默认今天"],
+                    "date": ["type": "string", "description": "记入总清单的日期 YYYY-MM-DD，默认今天；不是排进那天的清单"],
                 ],
                 "required": ["title"],
             ],

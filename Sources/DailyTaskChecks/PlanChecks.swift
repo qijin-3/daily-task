@@ -95,29 +95,37 @@ enum PlanChecks {
         let store = makeStore("2026-12-01")
         let first = try require(store.addTask(text: "交报销单"))
         let second = try require(store.addTask(text: "买牛奶"))
-        expectEqual(first.focusDate, Fixtures.day("2026-12-01"), "新任务默认排进今天")
+        expectNil(first.focusDate, "新任务只进总清单，不自动排进今天")
+        expect(store.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "今天的清单还是空的")
+
+        expect(store.setFocus(first.id, on: Fixtures.day("2026-12-01")), "明确排进今天")
+        expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["交报销单"])
 
         expect(store.setFocus(second.id, on: nil), "从今天拿掉后还在总清单")
-        expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["交报销单"])
         expectEqual(store.totalOpenCount, 2, "总清单条数不变")
 
         expect(store.setFocus(second.id, on: Fixtures.day("2026-12-01")), "能再排回今天")
         expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["交报销单", "买牛奶"])
         expectFalse(store.setFocus(second.id, on: Fixtures.day("2026-11-30")), "过去的日子只读")
+
+        expect(store.setFocus(second.id, on: nil), "再拿掉")
+        expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["交报销单"])
+        expectEqual(store.openTasks().count, 2, "拿掉的还在总清单")
     }
 
     /// 每天排进清单的重点最多 3 个；做完一个才腾出位置。
     private static func dailyImportantCap() throws {
         let store = makeStore("2026-12-01")
-        let a = try require(store.addTask(text: "重点 A", defaultGroup: .important))
-        _ = try require(store.addTask(text: "重点 B", defaultGroup: .important))
-        _ = try require(store.addTask(text: "重点 C", defaultGroup: .important))
+        let a = try require(store.addPlannedTask(text: "重点 A", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
+        _ = try require(store.addPlannedTask(text: "重点 B", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
+        _ = try require(store.addPlannedTask(text: "重点 C", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
         expectEqual(store.openImportantCount(on: Fixtures.day("2026-12-01")), 3)
 
-        expectNil(store.addTask(text: "重点 D", defaultGroup: .important), "今天的第 4 个重点不该加进去")
+        expectNil(store.addPlannedTask(text: "重点 D", defaultGroup: .important, on: Fixtures.day("2026-12-01")), "今天的第 4 个重点不该排进去")
         expect(store.lastErrorMessage?.contains("最多 3 个") == true, "要说清是每天最多 3 个重点")
+        expectNotNil(store.addTask(text: "重点 E", defaultGroup: .important), "只在总清单里的重点不限数量")
 
-        let normal = try require(store.addTask(text: "正常一条"))
+        let normal = try require(store.addPlannedTask(text: "正常一条", on: Fixtures.day("2026-12-01")))
         expectFalse(store.setGroup(normal.id, to: .important), "改成重点也要守住上限")
         expectEqual(store.task(withID: normal.id)?.group, .normal)
         expectFalse(store.moveTask(normal.id, toGroup: .important, at: 0), "拖进重点组也要守住上限")
@@ -174,10 +182,10 @@ enum PlanChecks {
     private static func continueYesterdayBringsUnfinished() throws {
         let storage = MemoryStorage()
         let yesterday = makeStore("2026-12-01", storage: storage)
-        _ = try require(yesterday.addTask(text: "重点一", defaultGroup: .important))
-        _ = try require(yesterday.addTask(text: "重点二", defaultGroup: .important))
-        let done = try require(yesterday.addTask(text: "做完的"))
-        _ = try require(yesterday.addTask(text: "正常的"))
+        _ = try require(yesterday.addPlannedTask(text: "重点一", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
+        _ = try require(yesterday.addPlannedTask(text: "重点二", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
+        let done = try require(yesterday.addPlannedTask(text: "做完的", on: Fixtures.day("2026-12-01")))
+        _ = try require(yesterday.addPlannedTask(text: "正常的", on: Fixtures.day("2026-12-01")))
         yesterday.toggleDone(done.id)
 
         let today = makeStore("2026-12-02", storage: storage)

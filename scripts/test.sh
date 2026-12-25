@@ -5,4 +5,5 @@
 # 全部通过退出码 0，有失败退出码 1 并打印位置。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/env.sh
 exec swift run DailyTaskChecks "$@"

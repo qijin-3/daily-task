@@ -110,23 +110,6 @@ final class StatusItemController: NSObject {
         return true
     }
 
-    /// 到每天的「新的一天开始时间」自动弹一次；同一天只弹一次。
-    func showDailyPromptIfNeeded() {
-        guard let model, model.settings.shouldAutoPrompt(on: model.today) else { return }
-        if popover?.isShown == true {
-            // 用户刚好已经自己点开了问候页，不用再弹一次。
-            model.markAutoPromptShown()
-            return
-        }
-        guard !WindowManager.shared.isPlanningWindowVisible, NSApp.modalWindow == nil else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        if showPopover(), popover?.isShown == true {
-            model.markAutoPromptShown()
-        } else {
-            close()
-        }
-    }
-
     func close() {
         popover?.performClose(nil)
         popover = nil

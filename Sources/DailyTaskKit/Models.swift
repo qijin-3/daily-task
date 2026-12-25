@@ -314,7 +314,7 @@ public enum MenuBarCountMode: String, Codable, CaseIterable, Sendable {
 }
 
 public struct AppSettings: Codable, Equatable, Sendable {
-    /// 一天从几点几分开始算，默认 4:00。也是每天自动弹出安排的时间。
+    /// 一天从几点几分开始算，默认 4:00。到点换日，不自动弹窗。
     public var dayBoundaryHour: Int
     public var dayBoundaryMinute: Int
     public var reminderHour: Int
@@ -326,8 +326,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var menuBarCountMode: MenuBarCountMode
     /// 最近一次点过「进入今天」的日期；每天第一次打开先出问候页。
     public var lastPlanDay: String?
-    /// 最近一次自动弹过每日安排的日期，避免同一天反复弹。
-    public var lastAutoPromptDay: String?
     /// 最近一次启动 App 时的版本号；换版本后强制重新安排一次。
     public var lastLaunchedVersion: String?
     public var webdav: WebDAVSettings?
@@ -341,7 +339,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         hideCompleted: Bool = false,
         menuBarCountMode: MenuBarCountMode = .progress,
         lastPlanDay: String? = nil,
-        lastAutoPromptDay: String? = nil,
         lastLaunchedVersion: String? = nil,
         webdav: WebDAVSettings? = nil
     ) {
@@ -353,14 +350,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.hideCompleted = hideCompleted
         self.menuBarCountMode = menuBarCountMode
         self.lastPlanDay = lastPlanDay
-        self.lastAutoPromptDay = lastAutoPromptDay
         self.lastLaunchedVersion = lastLaunchedVersion
         self.webdav = webdav
     }
 
     private enum CodingKeys: String, CodingKey {
         case dayBoundaryHour, dayBoundaryMinute, reminderHour, reminderMinute, reminderEnabled
-        case hideCompleted, menuBarCountMode, lastPlanDay, lastAutoPromptDay, lastLaunchedVersion, webdav
+        case hideCompleted, menuBarCountMode, lastPlanDay, lastLaunchedVersion, webdav
         case showMenuBarCount
     }
 
@@ -379,7 +375,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
             menuBarCountMode = legacy ? .progress : .hidden
         }
         lastPlanDay = try container.decodeIfPresent(String.self, forKey: .lastPlanDay)
-        lastAutoPromptDay = try container.decodeIfPresent(String.self, forKey: .lastAutoPromptDay)
         lastLaunchedVersion = try container.decodeIfPresent(String.self, forKey: .lastLaunchedVersion)
         webdav = try container.decodeIfPresent(WebDAVSettings.self, forKey: .webdav)
     }
@@ -402,7 +397,6 @@ public struct AppSettings: Codable, Equatable, Sendable {
         try container.encode(hideCompleted, forKey: .hideCompleted)
         try container.encode(menuBarCountMode, forKey: .menuBarCountMode)
         try container.encodeIfPresent(lastPlanDay, forKey: .lastPlanDay)
-        try container.encodeIfPresent(lastAutoPromptDay, forKey: .lastAutoPromptDay)
         try container.encodeIfPresent(lastLaunchedVersion, forKey: .lastLaunchedVersion)
         try container.encodeIfPresent(webdav, forKey: .webdav)
     }
@@ -415,17 +409,7 @@ public extension AppSettings {
         guard lastLaunchedVersion != version else { return false }
         lastLaunchedVersion = version
         lastPlanDay = nil
-        lastAutoPromptDay = nil
         return true
-    }
-
-    /// 今天还没安排，也还没自动弹过，就该在到点时弹一次。
-    func shouldAutoPrompt(on day: DayKey) -> Bool {
-        lastPlanDay != day.rawValue && lastAutoPromptDay != day.rawValue
-    }
-
-    mutating func markAutoPrompt(on day: DayKey) {
-        lastAutoPromptDay = day.rawValue
     }
 }
 

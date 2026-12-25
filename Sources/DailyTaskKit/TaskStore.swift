@@ -214,20 +214,56 @@ public final class TaskStore: ObservableObject {
         guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
             return nil
         }
-        return addTask(parsed: parsed, date: date, source: source)
+        return insertTask(parsed: parsed, date: date, source: source, focusOn: nil)
     }
 
     /// 已经解析好的一行（agent 投递走这条）。
+    ///
+    /// 新任务只进总清单，不自动排进某一天；要排今天请用 `addPlannedTask` 或 `setFocus`。
     @discardableResult
     public func addTask(
         parsed: ParsedTaskLine,
         date: DayKey? = nil,
         source: TaskSource = .me
     ) -> Task? {
+        insertTask(parsed: parsed, date: date, source: source, focusOn: nil)
+    }
+
+    /// 明确排进某一天（默认今天）的新任务：只有「安排窗口」和提前排未来日子走这条。
+    @discardableResult
+    public func addPlannedTask(
+        text: String,
+        defaultGroup: TaskGroup = .normal,
+        on day: DayKey? = nil,
+        source: TaskSource = .me
+    ) -> Task? {
         rolloverIfNeeded()
         lastErrorMessage = nil
-        let targetDay = date ?? today
-        guard targetDay >= today else {
+        guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
+            return nil
+        }
+        return insertTask(parsed: parsed, date: day, source: source, focusOn: day ?? today)
+    }
+
+    @discardableResult
+    public func addPlannedTask(
+        parsed: ParsedTaskLine,
+        on day: DayKey? = nil,
+        source: TaskSource = .me
+    ) -> Task? {
+        insertTask(parsed: parsed, date: day, source: source, focusOn: day ?? today)
+    }
+
+    private func insertTask(
+        parsed: ParsedTaskLine,
+        date: DayKey?,
+        source: TaskSource,
+        focusOn day: DayKey?
+    ) -> Task? {
+        rolloverIfNeeded()
+        lastErrorMessage = nil
+        let joinDay = date ?? today
+        guard joinDay >= today else {
             lastErrorMessage = "过去的日子只读，任务只能记到今天或以后。"
             return nil
         }
@@ -235,23 +271,29 @@ public final class TaskStore: ObservableObject {
             lastErrorMessage = "清单最多放 \(TaskStore.totalOpenLimit) 条没做完的事，先完成或删掉几条。"
             return nil
         }
-        if parsed.group == .important,
-           openImportantCount(on: targetDay) >= TaskStore.dailyImportantLimit {
-            lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
-            return nil
+        if let day {
+            guard day >= today else {
+                lastErrorMessage = "过去的日子只读，只能排今天或以后。"
+                return nil
+            }
+            if parsed.group == .important,
+               openImportantCount(on: day) >= TaskStore.dailyImportantLimit {
+                lastErrorMessage = "每天的重点最多 \(TaskStore.dailyImportantLimit) 个，先想清楚最要紧的是哪几个。"
+                return nil
+            }
         }
         let projectId = parsed.projectName.flatMap { ensureProject(named: $0)?.id }
         let nextSort = (state.tasks
-            .filter { $0.focusDate == targetDay && $0.group == parsed.group && $0.status != .deleted }
+            .filter { $0.focusDate == day && $0.group == parsed.group && $0.status != .deleted }
             .map(\.sort)
             .max() ?? -1) + 1
         let task = Task(
-            id: TaskID.make(on: targetDay),
+            id: TaskID.make(on: joinDay),
             title: parsed.title,
             group: parsed.group,
             projectId: projectId,
-            date: targetDay,
-            focusDate: targetDay,
+            date: joinDay,
+            focusDate: day,
             sort: nextSort,
             createdAt: clock(),
             source: source

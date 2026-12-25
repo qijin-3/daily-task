@@ -1,7 +1,7 @@
 import Foundation
 import DailyTaskKit
 
-/// 新的一天开始时间：精确到分钟、到点弹安排的判断、换版本后强制重新安排。
+/// 新的一天开始时间：精确到分钟、换版本后强制重新安排。到点只换日，不再自动弹安排。
 enum TimingChecks {
     private static let root = URL(fileURLWithPath: "/tmp/dailytask-checks-timing")
 
@@ -9,7 +9,7 @@ enum TimingChecks {
         try minuteBoundary()
         try settingsRoundTrip()
         try launchReset()
-        try autoPromptGate()
+        try legacyAutoPromptKeyIgnored()
         try storeUsesMinuteBoundary()
     }
 
@@ -50,17 +50,19 @@ enum TimingChecks {
     }
 
     private static func settingsRoundTrip() throws {
-        let legacy = try JSONCoding.decode(AppSettings.self, from: Data(#"{"dayBoundaryHour":4}"#.utf8))
+        let legacy = try JSONCoding.decode(
+            AppSettings.self,
+            from: Data(#"{"dayBoundaryHour":4,"lastAutoPromptDay":"2026-12-02"}"#.utf8)
+        )
         expectEqual(legacy.dayBoundaryHour, 4)
         expectEqual(legacy.dayBoundaryMinute, 0, "旧设置没有分钟，按 0 分")
-        expectNil(legacy.lastAutoPromptDay, "旧设置没有记录自动弹窗")
+        expectNil(legacy.lastPlanDay, "旧设置没安排过今天")
         expectNil(legacy.lastLaunchedVersion, "旧设置没有记录启动版本")
 
         let custom = AppSettings(
             dayBoundaryHour: 8,
             dayBoundaryMinute: 30,
             lastPlanDay: "2026-12-02",
-            lastAutoPromptDay: "2026-12-02",
             lastLaunchedVersion: "0.8.1"
         )
         let decoded = try JSONCoding.decode(AppSettings.self, from: try JSONCoding.encode(custom))
@@ -71,31 +73,29 @@ enum TimingChecks {
     private static func launchReset() {
         var settings = AppSettings(
             lastPlanDay: "2026-12-02",
-            lastAutoPromptDay: "2026-12-02",
             lastLaunchedVersion: "0.8.1"
         )
         expect(settings.markLaunched(version: "0.9.1"), "换版本要触发一次")
         expectNil(settings.lastPlanDay, "换版本后今天重新安排")
-        expectNil(settings.lastAutoPromptDay, "换版本后允许自动弹一次")
         expectEqual(settings.lastLaunchedVersion, "0.9.1")
 
         settings.lastPlanDay = "2026-12-02"
-        settings.lastAutoPromptDay = "2026-12-02"
         expectFalse(settings.markLaunched(version: "0.9.1"), "同一个版本重启不再强制")
         expectEqual(settings.lastPlanDay, "2026-12-02", "同版本重启不打乱已经进入的今天")
     }
 
-    private static func autoPromptGate() {
-        var settings = AppSettings()
-        let today = Fixtures.day("2026-12-02")
-        let tomorrow = Fixtures.day("2026-12-03")
-        expect(settings.shouldAutoPrompt(on: today), "今天还没安排，应该弹")
-        settings.markAutoPrompt(on: today)
-        expectFalse(settings.shouldAutoPrompt(on: today), "同一天只弹一次")
-        expect(settings.shouldAutoPrompt(on: tomorrow), "新的一天又能弹")
+    private static func legacyAutoPromptKeyIgnored() throws {
+        var settings = AppSettings(lastPlanDay: "2026-12-02")
+        settings.dayBoundaryHour = 8
+        let encoded = String(decoding: try JSONCoding.encode(settings), as: UTF8.self)
+        expectFalse(encoded.contains("lastAutoPromptDay"), "到点自动弹窗已去掉，不再保存这个标记")
 
-        settings.lastPlanDay = tomorrow.rawValue
-        expectFalse(settings.shouldAutoPrompt(on: tomorrow), "已经进入今天就不再弹")
+        // 旧 settings.json 里还留着这个键时照常读，不报错。
+        let legacy = try JSONCoding.decode(
+            AppSettings.self,
+            from: Data(#"{"lastAutoPromptDay":"2026-12-02","lastPlanDay":"2026-12-02"}"#.utf8)
+        )
+        expectEqual(legacy.lastPlanDay, "2026-12-02", "旧文件照常读，已进入今天的标记保留")
     }
 
     private static func storeUsesMinuteBoundary() throws {
@@ -110,7 +110,7 @@ enum TimingChecks {
             now: { Fixtures.date("2026-12-02", hour: 8, minute: 29) }
         )
         expectEqual(early.today, Fixtures.day("2026-12-01"), "8:29 算前一天")
-        _ = try require(early.addTask(text: "八点半前记的"))
+        _ = try require(early.addPlannedTask(text: "八点半前记的", on: Fixtures.day("2026-12-01")))
 
         let onTime = TaskStore(
             paths: paths,

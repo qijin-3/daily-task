@@ -189,6 +189,7 @@ enum PreviewRenderer {
 
         func seed(_ text: String, _ group: TaskGroup, _ project: String?, source: TaskSource = .me) {
             guard let task = yesterday.addTask(text: text, defaultGroup: group, source: source) else { return }
+            _ = yesterday.setFocus(task.id, on: yesterday.today)
             if let project { yesterday.setProject(task.id, to: project) }
         }
 
@@ -218,7 +219,7 @@ enum PreviewRenderer {
                 today.setFocus(task.id, on: today.today)
             }
         }
-        if let task = today.addTask(text: "约牙医", defaultGroup: .important) {
+        if let task = today.addPlannedTask(text: "约牙医", defaultGroup: .important, on: today.today) {
             if let daily = today.project(named: "日常") {
                 today.setProject(task.id, to: daily.id)
             }

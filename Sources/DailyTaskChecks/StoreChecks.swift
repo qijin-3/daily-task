@@ -49,10 +49,18 @@ enum StoreChecks {
         expectEqual(task.title, "买牛奶")
         expectEqual(task.group, .normal, "默认归正常")
         expectEqual(task.date, Fixtures.day("2026-12-01"))
-        expectEqual(task.focusDate, Fixtures.day("2026-12-01"), "新任务默认排进当天")
+        expectNil(task.focusDate, "新任务只进总清单，不自动排进今天")
+        expect(store.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "今天的清单里先不出现它")
+        expectEqual(store.openTasks().map(\.title), ["买牛奶"], "总清单里有它")
 
         let restarted = makeStore("2026-12-01", storage: storage)
-        expectEqual(restarted.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["买牛奶"], "重启后还在")
+        expectEqual(restarted.openTasks().map(\.title), ["买牛奶"], "重启后还在总清单")
+        expect(restarted.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "重启后也没自动进今天")
+
+        let planned = try require(restarted.addPlannedTask(text: "排进今天", on: Fixtures.day("2026-12-01")))
+        expectEqual(planned.focusDate, Fixtures.day("2026-12-01"), "明确排进今天才进")
+        let again = makeStore("2026-12-01", storage: storage)
+        expectEqual(again.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["排进今天"], "排进来的重启后还在")
     }
 
     private static func toggleDonePersists() throws {
@@ -96,7 +104,7 @@ enum StoreChecks {
     private static func softDelete() throws {
         let storage = MemoryStorage()
         let store = makeStore("2026-12-01", storage: storage)
-        let task = try require(store.addTask(text: "买牛奶"))
+        let task = try require(store.addPlannedTask(text: "买牛奶", on: Fixtures.day("2026-12-01")))
         store.deleteTask(task.id)
 
         expect(store.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "删掉的不该再显示")
@@ -112,7 +120,7 @@ enum StoreChecks {
     private static func rolloverLeavesUnfinishedInBacklog() throws {
         let storage = MemoryStorage()
         let yesterday = makeStore("2026-12-01", hour: 22, storage: storage)
-        let task = try require(yesterday.addTask(text: "交报销单"))
+        let task = try require(yesterday.addPlannedTask(text: "交报销单", on: Fixtures.day("2026-12-01")))
 
         let today = makeStore("2026-12-02", storage: storage)
         let kept = try require(today.task(withID: task.id))
@@ -127,10 +135,10 @@ enum StoreChecks {
     private static func rolloverWritesSnapshot() throws {
         let storage = MemoryStorage()
         let yesterday = makeStore("2026-12-01", hour: 22, storage: storage)
-        _ = yesterday.addTask(text: "回邮件")
-        let done = try require(yesterday.addTask(text: "买牛奶"))
+        _ = yesterday.addPlannedTask(text: "回邮件", on: Fixtures.day("2026-12-01"))
+        let done = try require(yesterday.addPlannedTask(text: "买牛奶", on: Fixtures.day("2026-12-01")))
         yesterday.toggleDone(done.id)
-        _ = yesterday.addTask(text: "交报销单")
+        _ = yesterday.addPlannedTask(text: "交报销单", on: Fixtures.day("2026-12-01"))
 
         let today = makeStore("2026-12-02", storage: storage)
         let snapshot = try require(today.snapshot(for: Fixtures.day("2026-12-01")), "昨天应该有一份快照")
@@ -156,10 +164,14 @@ enum StoreChecks {
 
     private static func futureCanBePlanned() throws {
         let store = makeStore("2026-12-01")
-        let task = try require(store.addTask(text: "周五交报销", date: Fixtures.day("2026-12-04")))
+        let task = try require(store.addPlannedTask(text: "周五交报销", on: Fixtures.day("2026-12-04")))
         expectEqual(task.date, Fixtures.day("2026-12-04"))
         expect(store.tasks(on: Fixtures.day("2026-12-01")).isEmpty, "提前排的不该出现在今天")
         expectEqual(store.tasks(on: Fixtures.day("2026-12-04")).count, 1)
+
+        let backlog = try require(store.addTask(text: "只是记一下", date: Fixtures.day("2026-12-04")))
+        expectNil(backlog.focusDate, "只写 date 不算提前排进那天")
+        expectEqual(store.tasks(on: Fixtures.day("2026-12-04")).count, 1, "未来那天也不会多出一条")
     }
 
     // MARK: - 分组与项目
@@ -271,9 +283,9 @@ enum StoreChecks {
     /// 关注不统计进 0/N。
     private static func watchingNotCounted() throws {
         let store = makeStore("2026-12-01")
-        _ = try require(store.addTask(text: "正常一条"))
-        _ = try require(store.addTask(text: "关注一条", defaultGroup: .watching))
-        _ = try require(store.addTask(text: "重要一条", defaultGroup: .important))
+        _ = try require(store.addPlannedTask(text: "正常一条", on: Fixtures.day("2026-12-01")))
+        _ = try require(store.addPlannedTask(text: "关注一条", defaultGroup: .watching, on: Fixtures.day("2026-12-01")))
+        _ = try require(store.addPlannedTask(text: "重要一条", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
         expectEqual(store.progress(on: Fixtures.day("2026-12-01")).total, 2, "关注不算进总数")
         expectEqual(store.progress(on: Fixtures.day("2026-12-01")).done, 0)
     }
@@ -301,8 +313,8 @@ enum StoreChecks {
 
     private static func sorting() throws {
         let store = makeStore("2026-12-01")
-        _ = try require(store.addTask(text: "拖很久"))
-        _ = try require(store.addTask(text: "新加的"))
+        _ = try require(store.addPlannedTask(text: "拖很久", on: Fixtures.day("2026-12-01")))
+        _ = try require(store.addPlannedTask(text: "新加的", on: Fixtures.day("2026-12-01")))
         let sorted = store.tasks(on: Fixtures.day("2026-12-01"))
         expectEqual(sorted.map(\.title), ["拖很久", "新加的"], "按手工顺序排")
 
@@ -316,9 +328,9 @@ enum StoreChecks {
     private static func manualOrder() throws {
         let storage = MemoryStorage()
         let store = makeStore("2026-12-01", storage: storage)
-        let a = try require(store.addTask(text: "一"))
-        let b = try require(store.addTask(text: "二"))
-        let c = try require(store.addTask(text: "三"))
+        let a = try require(store.addPlannedTask(text: "一", on: Fixtures.day("2026-12-01")))
+        let b = try require(store.addPlannedTask(text: "二", on: Fixtures.day("2026-12-01")))
+        let c = try require(store.addPlannedTask(text: "三", on: Fixtures.day("2026-12-01")))
         expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["一", "二", "三"], "新任务排末尾")
 
         // 把「三」拖到最前面。
@@ -340,8 +352,8 @@ enum StoreChecks {
 
     private static func recentDaysAndProgress() throws {
         let store = makeStore("2026-12-03")
-        let first = try require(store.addTask(text: "一"))
-        _ = store.addTask(text: "二")
+        let first = try require(store.addPlannedTask(text: "一", on: Fixtures.day("2026-12-03")))
+        _ = store.addPlannedTask(text: "二", on: Fixtures.day("2026-12-03"))
         store.toggleDone(first.id)
         expectEqual(store.recentDays(3).map(\.rawValue), ["2026-12-01", "2026-12-02", "2026-12-03"])
         let progress = store.progress(on: Fixtures.day("2026-12-03"))
@@ -361,7 +373,7 @@ enum StoreChecks {
 
         let store = TaskStore(paths: paths, storage: storage, now: { Fixtures.date("2026-12-01", hour: 9) })
         let daily = try require(store.addProject(named: "日常")?.id)
-        let task = try require(store.addTask(text: "写进磁盘", defaultGroup: .important))
+        let task = try require(store.addPlannedTask(text: "写进磁盘", defaultGroup: .important, on: Fixtures.day("2026-12-01")))
         store.setProject(task.id, to: daily)
         store.toggleDone(task.id)
 
@@ -391,8 +403,8 @@ enum StoreChecks {
             storage: LocalFileStorage(),
             now: { Fixtures.date("2026-12-01", hour: 22) }
         )
-        _ = yesterday.addTask(text: "回邮件")
-        _ = yesterday.addTask(text: "交报销单")
+        _ = yesterday.addPlannedTask(text: "回邮件", on: Fixtures.day("2026-12-01"))
+        _ = yesterday.addPlannedTask(text: "交报销单", on: Fixtures.day("2026-12-01"))
 
         let today = TaskStore(
             paths: paths,

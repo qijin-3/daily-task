@@ -259,11 +259,19 @@ struct ProjectDetailScreen: View {
                                 // 详情里每行都是同一个项目，不再重复显示 tag。
                                 ProjectTaskRow(
                                     task: task,
+                                    isFocusedToday: task.focusDate == model.today,
                                     onToggle: { model.toggle(task) },
                                     onSetGroup: { model.setGroup(task, to: $0) }
                                 )
                                 .contextMenu {
                                     Button("编辑…") { WindowManager.shared.showEdit(task: task) }
+                                    if task.status == .open {
+                                        if task.focusDate == model.today {
+                                            Button("从今日移除") { model.removeFromToday(task) }
+                                        } else {
+                                            Button("添加到今日") { _ = model.addExistingToToday(task) }
+                                        }
+                                    }
                                     Picker("分组", selection: Binding(
                                         get: { task.group },
                                         set: { model.setGroup(task, to: $0) }

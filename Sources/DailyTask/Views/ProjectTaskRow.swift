@@ -5,6 +5,7 @@ import DailyTaskKit
 struct ProjectTaskRow: View {
     let task: TaskItem
     var projectName: String? = nil
+    var isFocusedToday: Bool = false
     var onToggle: () -> Void = {}
     var onSetGroup: (TaskGroup) -> Void = { _ in }
 
@@ -66,6 +67,10 @@ struct ProjectTaskRow: View {
                 ProjectTag(name: projectName)
             }
             Text(task.date.shortTitle)
+            if isFocusedToday {
+                Text("今天")
+                    .foregroundStyle(Palette.accent)
+            }
             if task.status == .deleted {
                 Text("删掉了")
             }

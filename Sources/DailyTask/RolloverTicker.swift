@@ -4,7 +4,7 @@ import DailyTaskKit
 
 /// 跨天检查：启动、系统唤醒、每 5 分钟各看一次（ARCHITECTURE.md §3）。
 ///
-/// 新的一天开始时不只换日期，也会在设置的时间自动弹出「今日安排」。
+/// 到点只换日、补快照，不自动弹窗；想安排今天时由用户自己点开菜单栏图标。
 @MainActor
 final class RolloverTicker {
     static let shared = RolloverTicker()
@@ -33,7 +33,7 @@ final class RolloverTicker {
             queue: .main
         ) { [weak self] _ in
             DispatchQueue.main.async {
-                self?.check(prompt: false)
+                self?.check()
                 self?.scheduleBoundary()
             }
         }
@@ -50,17 +50,14 @@ final class RolloverTicker {
         }
 
         scheduleBoundary()
-        // 等菜单栏图标建好再检查一次：App 启动晚于今天开始时间时，也要弹出来。
+        // 等菜单栏图标建好再检查一次：App 启动晚于今天开始时间时，也要把新的一天接上。
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.check() }
     }
 
-    private func check(prompt: Bool = true) {
+    private func check() {
         guard let store, let model else { return }
         if store.rolloverIfNeeded() {
             model.refreshAfterRollover()
-        }
-        if prompt {
-            StatusItemController.shared.showDailyPromptIfNeeded()
         }
     }
 

@@ -3,6 +3,7 @@
 # 用法：scripts/build-dmg.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/env.sh
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Support/Info.plist)
 STAGE=".build/dmg-stage"
