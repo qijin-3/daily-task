@@ -17,6 +17,6 @@ struct ZenDayWidget: Widget {
         }
         .configurationDisplayName("今日清单")
         .description("看今天要做的事，点一下直接勾掉。")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

@@ -33,7 +33,13 @@ struct ZenDayWidgetView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ZenDayWidgetTheme { ZenDayWidgetTheme(colorScheme) }
-    private var maxRows: Int { family == .systemSmall ? 3 : 6 }
+    private var maxRows: Int {
+        switch family {
+        case .systemSmall: return 3
+        case .systemLarge: return 12
+        default: return 6
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -62,20 +68,32 @@ struct ZenDayWidgetView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Circle()
-                .fill(theme.accent)
-                .frame(width: 5, height: 5)
-                .offset(y: -1.5)
-            Text("今天")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.ink)
-            Spacer(minLength: 4)
+        HStack(spacing: 6) {
+            // 点「今天」直接打开 App 的今日完整清单；任务圈仍是独立的勾选按钮。
+            Link(destination: DailyTaskCrossProcess.openTodayURL) {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(theme.accent)
+                        .frame(width: 5, height: 5)
+                    Text("今天")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.ink)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("打开今日清单")
+
+            Spacer(minLength: 2)
             if entry.total > 0 {
                 Text("完成 \(entry.done)/\(entry.total)")
                     .font(.system(size: 11, weight: .regular))
                     .monospacedDigit()
                     .foregroundStyle(theme.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
     }

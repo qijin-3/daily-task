@@ -9,6 +9,9 @@ public enum DailyTaskCrossProcess {
     /// 外部改了 state.json 后喊 App 重新读盘的通知名（沿用 MCP 已有名字）。
     public static let reloadNotificationName = Notification.Name("com.jin.dailytask.reloadFromDisk")
     public static let darwinReloadName = "com.jin.dailytask.reloadFromDisk"
+    /// 小组件里点「今天」：让 App 打开今天的完整清单。
+    public static let urlScheme = "zenday"
+    public static let openTodayURL = URL(string: "zenday://today")!
 
     /// 小组件勾选后：喊正在跑的 App 重新读盘（两种都发，哪种通都行）。
     public static func notifyAppToReload() {

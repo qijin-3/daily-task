@@ -109,6 +109,9 @@ final class ReminderScheduler {
 
 /// App 的生命周期：设通知代理、启动提醒排程。
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    private var pendingOpenURL: URL?
+    private var readyForURLs = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 别的实例被拒之门外时，会喊我们弹一下清单窗口。
         SingleInstanceGuard.listenForActivationRequests()
@@ -121,6 +124,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SyncCoordinator.shared.start(model: AppModel.shared)
         MainActor.assumeIsolated { StatusItemController.shared.start(model: AppModel.shared) }
         listenForMCPWrites()
+        MainActor.assumeIsolated {
+            readyForURLs = true
+            if let url = pendingOpenURL {
+                pendingOpenURL = nil
+                handleOpenURL(url)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             UpdateChecker.shared.check()
         }
@@ -131,6 +141,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard ProcessInfo.processInfo.environment["DAILYTASK_NO_REMINDERS"] != "1" else { return }
         UNUserNotificationCenter.current().delegate = self
         ReminderScheduler.shared.start(store: AppModel.shared.store)
+    }
+
+    /// 小组件里点「今天」走 `zenday://today`：打开完整的今日清单窗口。
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first(where: { $0.scheme?.lowercased() == DailyTaskCrossProcess.urlScheme }) else {
+            return
+        }
+        if readyForURLs {
+            MainActor.assumeIsolated { handleOpenURL(url) }
+        } else {
+            pendingOpenURL = url
+        }
+    }
+
+    @MainActor
+    private func handleOpenURL(_ url: URL) {
+        let target = (url.host ?? "").lowercased()
+        guard target == "today" || url.path.lowercased().contains("today") else { return }
+        WindowManager.shared.showList(day: AppModel.shared.today)
     }
 
     /// MCP 服务写完后发通知，App 重新读盘。
