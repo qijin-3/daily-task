@@ -117,7 +117,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         SingleInstanceGuard.listenForActivationRequests()
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
         MainActor.assumeIsolated {
-            AppModel.shared.prepareForLaunch(version: version)
+            // 更新后系统可能还挂着旧版小组件进程，先清掉；chronod 会按新包重新拉起。
+            let versionChanged = AppModel.shared.prepareForLaunch(version: version)
+            if versionChanged {
+                WidgetRefresh.clearStaleWidgetProcess()
+            }
             WidgetRefresh.start()
         }
         RolloverTicker.shared.start(store: AppModel.shared.store, model: AppModel.shared)

@@ -31,7 +31,7 @@ scripts/                   构建、校验、界面预览、安装、重置数�
 - App 由 `scripts/build-app.sh` 组装成 `.build/ZenDay.app`，固定证书签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
 - 小组件由 `scripts/build-widget.sh` 编译成 `.build/ZenDayWidget.appex`，`build-app.sh` 把它嵌到 `ZenDay.app/Contents/PlugIns/`，再用带沙盒权限的签名签好；外面重签 App 时不再 `--deep`，免得冲掉小组件的 entitlements。
 - 小组件用 Xcode 自带的 Swift 6.4 工具链（`/Applications/Xcode.app/.../Toolchains/XcodeDefault.xctoolchain/usr/bin/swift`，直接调用，不走会检查许可的 `/usr/bin` 包装）构建，产出 `.swiftconstvalues`；再跑 `appintentsmetadataprocessor` 生成 `Metadata.appintents` 放进 `.appex/Contents/Resources/`。**没有这份元数据，小组件里的勾选按钮点了会报「There is no metadata for ToggleTaskIntent」**。命令行入口要链接 `-e _NSExtensionMain`（Package.swift 的 linkerSettings），不是普通命令行 `main`。
-- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 22）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
+- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 23）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
 - 本机 Xcode 已装（`/Applications/Xcode.app`），但许可协议还没同意，默认 `swift` 会直接退出；`scripts/env.sh` 发现这种情况就退回 Command Line Tools 的 Swift。AppIntents 的 `@Parameter` 宏仍从 Xcode 里的 `libAppIntentsMacros.dylib` 加载；没有 Xcode 的机器构建时跳过小组件，App 和单测照常。
 - 数据目录：App 与小组件都用 `~/Library/Application Support/DailyTask/`。不再用 App Group 容器——macOS 26 上每次替换 ad-hoc 签名的新版本，容器的保护记录会失效，`open()` 一直卡住，App 起不来，其他进程也读不了。小组件通过沙盒的 home-relative 例外读同一个目录（见 §7），不迁数据。
 - 还没做的：`.xcodeproj`、签名团队、`xcodebuild test`。
@@ -236,6 +236,7 @@ App 侧处理：
 - **刷新**：App 每次数据变化（`.dailyTaskStateDidChange`）由 `WidgetRefresh` 调 `WidgetCenter.shared.reloadTimelines(ofKind: "ZenDayWidget")`；时间线策略 `.after(下一个新的一天开始时间)`，到点自己重读换日；写入后也会触发刷新。chronod 按扩展的 `CFBundleVersion` 缓存快照，改界面必须加版本号（见 §1.1）。
 - **点勾**：每行勾选圈是 `Button(intent: ToggleTaskIntent(taskID:))`；`AppIntent` 在小组件进程里直接用 `TaskStore.toggleDone` 改 `state.json`（同样走 `NSFileCoordinator` 写协调与原子替换），然后 `reloadTimelines` 并通知 App 重新读盘（`DistributedNotificationCenter` + 达尔文通知双发，App 两种都听）。App 没开时只写盘，下次启动照常读到。
 - **打开完整清单**：头部左侧的「● 今天」（红点 + 今天）整体是一个 WidgetKit `Link`，目标 `zenday://today`（`DailyTaskCrossProcess.openTodayURL`；App 的 `Support/Info.plist` 注册 `CFBundleURLTypes` 的 `zenday`）；没有单独的「打开」按钮（用户 2026-12-25 要求点今天直接打开）。App 在 `AppDelegate.application(_:open:)` 收到后走 `WindowManager.shared.showList(day:)`，和点通知打开的是同一个独立「今日清单」窗口；App 没开时会冷启动（早到的 URL 先存 `pendingOpenURL`，等 `applicationDidFinishLaunching` 建好图标/同步后再打开）。点任务圈只走 AppIntent，不会触发这个 Link/打开 App。
+- **更新后清旧小组件进程**：主 App 启动时 `prepareForLaunch(version:)` 若发现版本变了（`lastLaunchedVersion` 不同），先 `WidgetRefresh.clearStaleWidgetProcess()`：用 `/usr/bin/killall -9 ZenDayWidget` 杀掉当前用户的旧小组件扩展进程（无进程/失败忽略，不影响启动），再 `WidgetRefresh.start()` 调 `reloadTimelines`；chronod 只能按新包重新拉起扩展，新尺寸（大号 2:2）才会出现在组件库。不杀 `NotificationCenter`，不碰别的 App；同版本重启不会再杀。
 - 勾选/取消跟 App 的规则一致：取消完成回到总清单要守 99 条上限、按 `status`/`doneAt` 写盘。系统会节流刷新，App 内可能比小组件晚一两拍，可接受。
 
 ## 8. 已知取舍与风险
@@ -296,6 +297,6 @@ App 侧处理：
 
 ## 12. 版本检测
 
-- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.1（大号小组件 + 点今天打开完整清单，build 22；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.1 / 22）。MCP 的 `serverInfo.version` 同步到 0.10.1。
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.2（大号小组件 + 点今天打开完整清单 + 更新后自动清旧小组件进程，build 23；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.2 / 23）。MCP 的 `serverInfo.version` 同步到 0.10.2。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。

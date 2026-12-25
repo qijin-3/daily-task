@@ -136,10 +136,12 @@ final class AppModel: ObservableObject {
     // MARK: - 每天先安排
 
     /// 换了新版本（或第一次装）后，今天要重新安排一次。
-    func prepareForLaunch(version: String) {
+    @discardableResult
+    func prepareForLaunch(version: String) -> Bool {
         var next = store.settings
-        guard next.markLaunched(version: version) else { return }
+        guard next.markLaunched(version: version) else { return false }
         store.updateSettings { $0 = next }
+        return true
     }
 
     /// 每天第一次点开菜单栏图标时，先出问候页，不出清单。
