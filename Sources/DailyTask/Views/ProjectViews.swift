@@ -225,6 +225,7 @@ struct ProjectDetailScreen: View {
                             .strokeBorder(newTaskFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
                     )
                     .focused($newTaskFocused)
+                    .help("输入 @today 可直接排进今天")
                     .onSubmit(addProjectTask)
                 Button("添加", action: addProjectTask)
                     .buttonStyle(.plain)

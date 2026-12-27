@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
     // MARK: - 日期
 
     var today: DayKey { store.today }
+    var yesterday: DayKey { store.today.adding(days: -1, calendar: store.calendar) }
     var isViewingToday: Bool { viewDate == today }
     var isPastDay: Bool { viewDate < today }
     var isFutureDay: Bool { viewDate > today }
@@ -165,7 +166,6 @@ final class AppModel: ObservableObject {
 
     /// 安排窗口右侧顶部的快捷块：昨天排过、还没做完、也还没排进今天的。
     var yesterdayUnfinished: [TaskItem] {
-        let yesterday = store.today.adding(days: -1, calendar: store.calendar)
         return store.openTasks()
             .filter { $0.focusDate == yesterday }
             .sorted { left, right in
@@ -269,6 +269,22 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// 安排窗口右侧「全部加到今天」：只把昨天没做完的排进今天，不结束安排。
+    func addYesterdayToToday() {
+        let outcome = store.continueYesterdayFocus()
+        if outcome.droppedImportant > 0 {
+            if outcome.moved > 0 {
+                showToast("已加入 \(outcome.moved) 条；今天最多 3 个重点，其余的还在总清单里", seconds: 3.8)
+            } else {
+                showToast("今天最多 3 个重点，昨天的重点先留在总清单里", seconds: 3.8)
+            }
+        } else if outcome.moved == 0 {
+            showToast("昨天没有剩下的事", seconds: 2.4)
+        } else {
+            showToast("已把昨天没做完的 \(outcome.moved) 条加入今天", seconds: 2.6)
+        }
+    }
+
     var hideButtonTitle: String {
         hideCompleted ? "显示" : "隐藏"
     }
@@ -327,7 +343,7 @@ final class AppModel: ObservableObject {
 
     // MARK: - 写
 
-    /// 随手记：只进总清单，不自动排进今天。group 传 nil 就用输入框旁边选的那一档。
+    /// 随手记：写 `@today` 才排进今天，否则只进总清单。group 传 nil 就用输入框旁边选的那一档。
     @discardableResult
     func addTask(text: String, group: TaskGroup? = nil, projectId: String? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

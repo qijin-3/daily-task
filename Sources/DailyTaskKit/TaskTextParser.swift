@@ -5,11 +5,14 @@ public struct ParsedTaskLine: Equatable, Sendable {
     public var title: String
     public var group: TaskGroup
     public var projectName: String?
+    /// 输入里带了 `@today`：明确要排进今天，标题里不带这个命令。
+    public var focusToday: Bool
 
-    public init(title: String, group: TaskGroup, projectName: String? = nil) {
+    public init(title: String, group: TaskGroup, projectName: String? = nil, focusToday: Bool = false) {
         self.title = title
         self.group = group
         self.projectName = projectName
+        self.focusToday = focusToday
     }
 }
 
@@ -22,6 +25,7 @@ public struct ParsedTaskLine: Equatable, Sendable {
 ///
 /// - `[重要]` / `[关注]` 可选，缺省归「正常」。
 /// - `#项目名` 可选，项目不存在就自动建。
+/// - `@today`（大小写不敏感，可在任意位置、可紧跟前面的字）可选：这个任务排进今天，标题里去掉它。
 /// - 其余是标题。
 public enum TaskTextParser {
     public static func parse(
@@ -40,6 +44,12 @@ public enum TaskTextParser {
         line = stripListMarker(line)
         line = line.trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty else { return nil }
+
+        // 快捷命令 @today 放在哪一段都能认；从标题里拿掉，只留下「排进今天」的意图。
+        let command = stripTodayCommand(from: line)
+        line = command.text
+        guard !line.isEmpty else { return nil }
+        if line.allSatisfy({ $0 == "-" || $0 == "=" || $0 == "*" || $0 == "_" }) { return nil }
 
         var group = defaultGroup
         if line.hasPrefix("[重点]") {
@@ -83,7 +93,36 @@ public enum TaskTextParser {
 
         let title = words.joined(separator: " ").trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return nil }
-        return ParsedTaskLine(title: title, group: group, projectName: projectName)
+        return ParsedTaskLine(title: title, group: group, projectName: projectName, focusToday: command.found)
+    }
+
+    /// 输入框里是否带了 `@today` 命令（不含标题计算）。
+    public static func containsTodayCommand(in line: String) -> Bool {
+        stripTodayCommand(from: line).found
+    }
+
+    /// 只把 `@today` 命令从输入里拿掉，并按标题规则收拢多余空格。
+    public static func strippingTodayCommand(in line: String) -> String {
+        stripTodayCommand(from: line).text
+    }
+
+    private static let todayCommandRegex = try! NSRegularExpression(
+        pattern: "(?<![A-Za-z0-9_])[@＠]today(?![A-Za-z0-9_])",
+        options: [.caseInsensitive]
+    )
+
+    /// 只认词边界上的 @today：前面的字可以是中文或标点（支持「买菜@today」），
+    /// 但不会把 `name@today.com` 这类地址当命令。
+    private static func stripTodayCommand(from line: String) -> (text: String, found: Bool) {
+        let range = NSRange(line.startIndex..., in: line)
+        guard todayCommandRegex.firstMatch(in: line, range: range) != nil else {
+            return (line, false)
+        }
+        let stripped = todayCommandRegex.stringByReplacingMatches(in: line, range: range, withTemplate: "")
+        let collapsed = stripped
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+        return (collapsed, true)
     }
 
     private static func stripListMarker(_ line: String) -> String {

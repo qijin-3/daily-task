@@ -5,6 +5,7 @@ enum ParserChecks {
     static func run() throws {
         try watchingGroup()
         try projectToken()
+        try todayCommand()
         let plain = try require(TaskTextParser.parse(line: "买牛奶"))
         expectEqual(plain.title, "买牛奶")
         expectEqual(plain.group, .normal, "没选重要性就归正常")
@@ -67,5 +68,47 @@ enum ParserChecks {
         expectEqual(empty.query, "", "# 后面为空时用来列全部项目")
         let only = try require(ProjectToken.trailing(in: "#日常"))
         expectEqual(only.base, "")
+    }
+
+    private static func todayCommand() throws {
+        let leading = try require(TaskTextParser.parse(line: "@today 买菜"))
+        expectEqual(leading.title, "买菜", "@today 不能留在标题里")
+        expect(leading.focusToday, "输入 @today 要标记进今天")
+
+        let trailing = try require(TaskTextParser.parse(line: "交报销单 @today"))
+        expectEqual(trailing.title, "交报销单")
+        expect(trailing.focusToday, "末尾的 @today 也要认")
+
+        let attached = try require(TaskTextParser.parse(line: "买菜@today"))
+        expectEqual(attached.title, "买菜", "中文后面紧跟 @today 也能当命令")
+        expect(attached.focusToday, "紧跟中文的 @today 也要认")
+
+        let upperAndFullWidth = try require(TaskTextParser.parse(line: "＠TODAY 写周报"))
+        expectEqual(upperAndFullWidth.title, "写周报", "大小写和全角 @ 都认")
+        expect(upperAndFullWidth.focusToday, "全角和大写 @today 也要认")
+
+        let withGroupAndProject = try require(TaskTextParser.parse(line: "@today [重要] 买菜 @today #日常"))
+        expectEqual(withGroupAndProject.title, "买菜")
+        expectEqual(withGroupAndProject.group, .important)
+        expectEqual(withGroupAndProject.projectName, "日常")
+        expect(withGroupAndProject.focusToday, "分组和项目一起写时 @today 也要认")
+
+        let middle = try require(TaskTextParser.parse(line: "整理 @today 桌面"))
+        expectEqual(middle.title, "整理 桌面", "命令在中间也能拿掉")
+        expect(middle.focusToday, "中间的 @today 也要认")
+
+        expectNil(TaskTextParser.parse(line: "@today"), "只有命令没有标题不算任务")
+        expectNil(TaskTextParser.parse(line: "- [ ] @today"), "只有勾选框和命令不算任务")
+        expectNil(TaskTextParser.parse(line: "@today ---"), "只有命令和分隔线不算任务")
+
+        let email = try require(TaskTextParser.parse(line: "发邮件给 name@today.com"))
+        expectEqual(email.title, "发邮件给 name@today.com", "邮箱地址不算命令")
+        expectFalse(email.focusToday, "邮箱地址不触发进今天")
+
+        expect(TaskTextParser.containsTodayCommand(in: "买菜 @today"), "containsTodayCommand 要认 @today")
+        expectFalse(TaskTextParser.containsTodayCommand(in: "买菜 @todayx"), "命令后面的字母要算同一个词")
+        expectEqual(TaskTextParser.strippingTodayCommand(in: "@today 买菜 #日常"), "买菜 #日常")
+        expectEqual(TaskTextParser.strippingTodayCommand(in: "买菜 @today"), "买菜")
+        expectEqual(TaskTextParser.strippingTodayCommand(in: "买菜"), "买菜")
     }
 }

@@ -16,10 +16,11 @@ struct PlanLeftColumn: View {
     @FocusState private var inputFocused: Bool
 
     private var todayOpen: [TaskItem] { model.planTasks }
-    private var projectToken: ProjectToken.Match? { ProjectToken.trailing(in: draft) }
+    private var cleanedDraft: String { TaskTextParser.strippingTodayCommand(in: draft) }
+    private var projectToken: ProjectToken.Match? { ProjectToken.trailing(in: cleanedDraft) }
     private var similar: [TaskItem] {
         guard projectToken == nil else { return [] }
-        return model.similarUnfinished(for: draft)
+        return model.similarUnfinished(for: cleanedDraft)
     }
 
     var body: some View {
@@ -260,7 +261,7 @@ struct PlanLeftColumn: View {
 
     /// 回车或「添加」：有完全同名的那条就直接排进来，不重复建。
     private func add(group: TaskGroup? = nil) {
-        var text = draft
+        var text = TaskTextParser.strippingTodayCommand(in: draft)
         var requestedProjectName: String?
         if let token = ProjectToken.trailing(in: text) {
             if !token.query.isEmpty { requestedProjectName = token.query }

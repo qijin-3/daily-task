@@ -201,6 +201,7 @@ public final class TaskStore: ObservableObject {
 
     // MARK: - 写
 
+    /// 界面文本添加：带 `@today` 命令的排进今天，其余只进总清单。
     @discardableResult
     public func addTask(
         text: String,
@@ -214,22 +215,33 @@ public final class TaskStore: ObservableObject {
         guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
             return nil
         }
-        return insertTask(parsed: parsed, date: date, source: source, focusOn: nil)
+        return insertTask(
+            parsed: parsed,
+            date: parsed.focusToday ? today : date,
+            source: source,
+            focusOn: parsed.focusToday ? today : nil
+        )
     }
 
     /// 已经解析好的一行（agent 投递走这条）。
     ///
-    /// 新任务只进总清单，不自动排进某一天；要排今天请用 `addPlannedTask` 或 `setFocus`。
+    /// 没带 `@today` 的新任务只进总清单；带了命令或改用 `addPlannedTask` 才排进今天。
     @discardableResult
     public func addTask(
         parsed: ParsedTaskLine,
         date: DayKey? = nil,
         source: TaskSource = .me
     ) -> Task? {
-        insertTask(parsed: parsed, date: date, source: source, focusOn: nil)
+        insertTask(
+            parsed: parsed,
+            date: parsed.focusToday ? today : date,
+            source: source,
+            focusOn: parsed.focusToday ? today : nil
+        )
     }
 
-    /// 明确排进某一天（默认今天）的新任务：只有「安排窗口」和提前排未来日子走这条。
+    /// 明确排进某一天（默认今天）的新任务：只有「安排窗口」和提前排未来日子走这条；
+    /// 文本里带 `@today` 时明确覆盖成今天。
     @discardableResult
     public func addPlannedTask(
         text: String,
@@ -242,7 +254,8 @@ public final class TaskStore: ObservableObject {
         guard let parsed = TaskTextParser.parse(line: text, defaultGroup: defaultGroup, parseProject: false) else {
             return nil
         }
-        return insertTask(parsed: parsed, date: day, source: source, focusOn: day ?? today)
+        let target = parsed.focusToday ? today : day
+        return insertTask(parsed: parsed, date: target, source: source, focusOn: target ?? today)
     }
 
     @discardableResult
@@ -251,7 +264,8 @@ public final class TaskStore: ObservableObject {
         on day: DayKey? = nil,
         source: TaskSource = .me
     ) -> Task? {
-        insertTask(parsed: parsed, date: day, source: source, focusOn: day ?? today)
+        let target = parsed.focusToday ? today : day
+        return insertTask(parsed: parsed, date: target, source: source, focusOn: target ?? today)
     }
 
     private func insertTask(

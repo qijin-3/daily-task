@@ -31,7 +31,7 @@ scripts/                   构建、校验、界面预览、安装、重置数�
 - App 由 `scripts/build-app.sh` 组装成 `.build/ZenDay.app`，固定证书签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
 - 小组件由 `scripts/build-widget.sh` 编译成 `.build/ZenDayWidget.appex`，`build-app.sh` 把它嵌到 `ZenDay.app/Contents/PlugIns/`，再用带沙盒权限的签名签好；外面重签 App 时不再 `--deep`，免得冲掉小组件的 entitlements。
 - 小组件用 Xcode 自带的 Swift 6.4 工具链（`/Applications/Xcode.app/.../Toolchains/XcodeDefault.xctoolchain/usr/bin/swift`，直接调用，不走会检查许可的 `/usr/bin` 包装）构建，产出 `.swiftconstvalues`；再跑 `appintentsmetadataprocessor` 生成 `Metadata.appintents` 放进 `.appex/Contents/Resources/`。**没有这份元数据，小组件里的勾选按钮点了会报「There is no metadata for ToggleTaskIntent」**。命令行入口要链接 `-e _NSExtensionMain`（Package.swift 的 linkerSettings），不是普通命令行 `main`。
-- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 23）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
+- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 24）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
 - 本机 Xcode 已装（`/Applications/Xcode.app`），但许可协议还没同意，默认 `swift` 会直接退出；`scripts/env.sh` 发现这种情况就退回 Command Line Tools 的 Swift。AppIntents 的 `@Parameter` 宏仍从 Xcode 里的 `libAppIntentsMacros.dylib` 加载；没有 Xcode 的机器构建时跳过小组件，App 和单测照常。
 - 数据目录：App 与小组件都用 `~/Library/Application Support/DailyTask/`。不再用 App Group 容器——macOS 26 上每次替换 ad-hoc 签名的新版本，容器的保护记录会失效，`open()` 一直卡住，App 起不来，其他进程也读不了。小组件通过沙盒的 home-relative 例外读同一个目录（见 §7），不迁数据。
 - 还没做的：`.xcodeproj`、签名团队、`xcodebuild test`。
@@ -100,7 +100,7 @@ backup/                    同步覆盖前的远端旧版
 
 - 总清单 = 全部 `status == "open"` 的任务，跨天累计，最多 **99** 条。到 99 后 `addTask` 拒绝并给一句人话。
 - 每天的清单 = `focusDate == 当天` 的任务（已删除的不算）。只显示这些，过去的未完成项不会自动出现。
-- **新任务默认只在总清单**（`focusDate: null`）。`addTask` 只建总清单任务，不自动进今天；要排进某天用 `addPlannedTask`（安排窗口左列、查看未来某天时提前排）或 `setFocus`（安排窗口右列点选、右键「添加到今日」、延续昨天）。
+- **新任务默认只在总清单**（`focusDate: null`）。`addTask` 文本没带 `@today` 时只建总清单任务，不自动进今天；文本带 `@today`（`TaskTextParser` 的 `ParsedTaskLine.focusToday`）则直接建到并排进今天，标题里不保留命令。要排进某天还可走 `addPlannedTask`（安排窗口左列、查看未来某天时提前排）或 `setFocus`（安排窗口右列点选、右键「添加到今日」、延续昨天/全部加到今天）。
 - 每天排进清单、还没做完的 `important`（界面上叫「重点」）最多 **3** 个。`addPlannedTask`（带焦点时）、`setFocus`、`setGroup`、`moveTask` 都按 `focusDate` 检查；只在总清单里的 `important` 不限数量、不占每天名额。
 - 总清单里 `important` 的数量不限：不同天、或没排进某天的，都各算各的。
 - 每天重点上限是规则，不是设置项。旧 `settings.json` 里的 `importantLimit` 不再读取。
@@ -161,7 +161,8 @@ backup/                    同步覆盖前的远端旧版
 - 左列：今天排进来的（`focusDate == today`，只看没做完的）、底部输入框、「进入今天」。
   - 左列支持拖动：拖标题、空白处或拖动点，换到别的分组或同组别的位置；拖进重点仍受每天 3 个上限限制。三个分组标题一直显示，空组是落点。
   - 右列：总清单里全部未完成项，按项目分组；每组默认收起；带搜索。点一条就在「排进今天 / 从今天拿掉」之间切换；排进今天的标「今天」。
-  - 右列最上面置顶「昨天没做完」：`focusDate == 昨天 && status == open` 的任务（已经排进今天的自然不在里面）；点一条直接排进今天，从这块消失。搜索时不显示这块。
+  - 右列不单独做「昨天没做完」分组或置顶块：昨日未完成任务（`focusDate == 昨天 && status == open`）自然留在原项目组里。打开窗口时 `PlanBacklogColumn.expandGroupsWithYesterday()` 默认展开含昨日未完成项的组（只做一次，用户仍可收起；其他组仍默认收起；搜索按命中组展开）。
+  - 右列所有昨日未完成任务标红：展开项目组/搜索结果里按 `task.focusDate == model.yesterday` 传给 `BacklogTaskRow(isFromYesterday:)`，整行 `accentTint` 底 + accent 描边 + 行尾「昨天」；排进今天后 `focusDate` 变今天，改显「今天」、不再标红。右列标题行在标题与 `N / 99` 之间放「全部加到今天」按钮（有昨日未完成时显示，搜索时也保留）；点击调 `AppModel.addYesterdayToToday()` → `TaskStore.continueYesterdayFocus()`（和「延续昨天」的移动逻辑同一个），只移动任务、留在安排窗口，不写 `lastPlanDay`；重点仍最多 3 个，带不下的留在昨天并轻提示；全部加入后按钮自动消失。
   - 输入框：`GroupToggle`（重点/正常/关注）、回车、⌘↵、`#` 选项目都和清单输入一致。输入时对全部未完成项做本地模糊匹配（完全相同 > 开头相同 > 包含 > 按顺序出现），点一条就排进今天；**去掉空格标点后完全同名**时不重复创建，直接把原来那条排进今天。
 - 「进入今天」：`settings.lastPlanDay = today`，关安排窗口，跳到今天并打开清单窗口。
 - 「延续昨天」：把 `focusDate == 昨天`、还没做完的任务的 `focusDate` 改成今天；昨天做完的不带；今天重点已经排满 3 个时一个也不带，没排满就带到 3 个为止，多出来的留在总清单并给一次轻提示。点完直接进入今天的清单。昨天没有未完成项也允许点，进去是空的。
@@ -169,7 +170,7 @@ backup/                    同步覆盖前的远端旧版
 - 已进入今天后，想再调整今天：设置 →「重新安排今天」打开同一个两列窗口（清单右上角只留项目 / 记录 / 设置三个图标）。
 - **到点只换日，不弹窗**（2026-12-25 用户要求）：`RolloverTicker` 在设置的时间到点、App 启动、Mac 唤醒、每 5 分钟各检查一次，只做 `rolloverIfNeeded()` 和刷新视图；不再自动打开问候页/菜单栏。`settings.lastAutoPromptDay` 已移除，旧 settings.json 里残留这个键会被忽略。到点后用户第一次自己点菜单栏图标，仍按 R29 出问候页。
 - **换版本强制安排**：`AppSettings.lastLaunchedVersion` 记上回启动的版本。App 启动时 `AppModel.prepareForLaunch(version:)` 发现版本变了，就把 `lastPlanDay` 清掉（`markLaunched(version:)`），今天重新安排一次；同版本重启不清。安装脚本只替换 App、不碰数据。注意：新版只是让下一次点菜单栏时出问候页，不会到点自动弹。
-- **随手记进总清单**：今天清单底部输入框回车调 `TaskStore.addTask`（`focusDate: nil`），提示「已记到总清单，安排今天时再排进来」；项目详情加任务、agent inbox、MCP `add_task` 同样只进总清单。查看未来某天时底部输入框用 `addPlannedTask(on: 那天)` 直接提前排到那天；安排窗口左列用 `addPlannedTask` 排进今天。
+- **随手记与 @today 命令**：今天清单底部输入框回车调 `TaskStore.addTask`；没写 `@today` 时 `focusDate: nil`，提示「已记到总清单，安排今天时再排进来」。文字里带 `@today`（大小写不敏感、全角 ＠、可放在任意位置/紧跟中文、多个只去重成一个意图）时，解析器去掉命令并把 `ParsedTaskLine.focusToday` 设为 true，Store 把任务直接排进今天（`focusDate == today`、`date == today`），界面清空输入并提示「已加入今天」；只有命令没有标题时 parser 返回 nil 不建。项目详情添加框、安排窗口左列、agent inbox 文本都走同一解析与 Store 规则；MCP `add_task` 的结构化字段和 `#项目名` 协议不变。查看未来某天时底部输入框没命令就用 `addPlannedTask(on: 那天)` 提前排到那天；写了 `@today` 仍去今天。
 
 ## 4. 同步（任意 WebDAV）
 
@@ -210,6 +211,7 @@ inbox/agent-20261201-2130-8f2a.txt
 
 - `[重点]`（也认旧写法 `[重要]`）/ `[关注]` 可选，缺省归「正常」。
 - `#项目名` 可选，项目不存在就自动建；项目的修改只在编辑弹窗里做（点任务上的项目标签或右键「编辑…」）；界面的文字输入不再解析 `#`。agent 投递的 inbox 文本仍认 `#项目名`。
+- `@today` 可选（词边界、大小写不敏感、支持全角 ＠；不会误吃 `name@today.com` 这类邮箱）：从标题中移除并令 `ParsedTaskLine.focusToday = true`；`TaskStore` 的文本/已解析重载据此排进今天，`addPlannedTask(on: 未来)` 遇到 `@today` 也覆盖成今天。
 - 其余是标题。任何非空行都会被当成标题；只有去掉 `[重要]`、列表符号和 `#项目名` 之后没内容，才算「没看懂」，整份文件挪进 `inbox/rejected/`。
 
 App 侧处理：
@@ -297,6 +299,6 @@ App 侧处理：
 
 ## 12. 版本检测
 
-- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.2（大号小组件 + 点今天打开完整清单 + 更新后自动清旧小组件进程，build 23；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.2 / 23）。MCP 的 `serverInfo.version` 同步到 0.10.2。
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.3（@today 快捷命令、安排窗口昨日高亮与「全部加到今天」，build 24；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.3 / 24）。MCP 的 `serverInfo.version` 同步到 0.10.3。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。

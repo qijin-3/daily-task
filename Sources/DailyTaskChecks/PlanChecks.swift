@@ -18,6 +18,7 @@ enum PlanChecks {
         try legacyUpgradeKeepsHistoryThenStartsFresh()
         try legacyUpgradeBackfillsBeforeClearing()
         try focusMovesBetweenTodayAndBacklog()
+        try todayCommandRoutesToToday()
         try dailyImportantCap()
         try importantUnlimitedOutsideToday()
         try totalOpenLimit()
@@ -113,6 +114,46 @@ enum PlanChecks {
         expectEqual(store.openTasks().count, 2, "拿掉的还在总清单")
     }
 
+    private static func todayCommandRoutesToToday() throws {
+        let store = makeStore("2026-12-01")
+        let plain = try require(store.addTask(text: "买牛奶"))
+        expectNil(plain.focusDate, "没写 @today 仍只进总清单")
+
+        let todayTask = try require(store.addTask(text: "@today 交报销单"))
+        expectEqual(todayTask.title, "交报销单", "标题里不能带 @today")
+        expectEqual(todayTask.focusDate, Fixtures.day("2026-12-01"), "带了 @today 才直接进今天")
+        expectEqual(store.tasks(on: Fixtures.day("2026-12-01")).map(\.title), ["交报销单"])
+        expectEqual(store.totalOpenCount, 2)
+
+        let future = try require(store.addPlannedTask(text: "@Today 回邮件", on: Fixtures.day("2026-12-03")))
+        expectEqual(future.title, "回邮件")
+        expectEqual(future.focusDate, Fixtures.day("2026-12-01"), "@today 覆盖提前排的日期")
+        expectEqual(future.date, Fixtures.day("2026-12-01"), "加入总清单的日期也按今天算")
+        expectNil(
+            store.tasks(on: Fixtures.day("2026-12-03")).first { $0.id == future.id },
+            "@today 不该提前排到未来那天"
+        )
+
+        let important = try require(store.addTask(text: "[重要] 写周报 @today", defaultGroup: .normal))
+        expectEqual(important.title, "写周报")
+        expectEqual(important.group, .important)
+        expectEqual(important.focusDate, Fixtures.day("2026-12-01"))
+
+        expectNil(store.addTask(text: "@today"), "只有命令没有标题就不建")
+        expectEqual(store.totalOpenCount, 4)
+
+        let agentParsed = try require(TaskTextParser.parse(line: "@today agent 任务"))
+        let agentTask = try require(store.addTask(parsed: agentParsed, source: .agent))
+        expectEqual(agentTask.title, "agent 任务", "agent 投递的标题也不带 @today")
+        expectEqual(agentTask.focusDate, Fixtures.day("2026-12-01"), "agent 文本写了 @today 也直接进今天")
+        expectEqual(store.totalOpenCount, 5)
+
+        expectFalse(
+            store.openTasks().contains { $0.title.lowercased().contains("@today") || $0.title.lowercased().contains("＠today") },
+            "所有 @today 命令都不能留在标题里"
+        )
+    }
+
     /// 每天排进清单的重点最多 3 个；做完一个才腾出位置。
     private static func dailyImportantCap() throws {
         let store = makeStore("2026-12-01")
@@ -195,6 +236,11 @@ enum PlanChecks {
         expectEqual(today.tasks(on: Fixtures.day("2026-12-02")).map(\.title).sorted(), ["正常的", "重点一", "重点二"])
         expectFalse(today.tasks(on: Fixtures.day("2026-12-02")).contains { $0.title == "做完的" }, "做完的不再带来")
         expectEqual(today.totalOpenCount, 3, "还是在同一份总清单里")
+
+        let again = today.continueYesterdayFocus()
+        expectEqual(again.moved, 0, "再点一次一键加入不会重复搬")
+        expectEqual(again.droppedImportant, 0)
+        expectEqual(today.tasks(on: Fixtures.day("2026-12-02")).count, 3)
     }
 
     private static func continueYesterdayCapsImportant() throws {
