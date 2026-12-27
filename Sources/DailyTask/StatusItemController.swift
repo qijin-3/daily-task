@@ -13,12 +13,39 @@ final class StatusItemController: NSObject {
     private var hosting: NSHostingController<MenuBarPanel>?
     private weak var model: AppModel?
     private var cancellables = Set<AnyCancellable>()
+    private var visibilityGeneration = 0
 
     func start(model: AppModel) {
-        guard item == nil else { return }
+        guard item == nil else {
+            item?.isVisible = true
+            return
+        }
         self.model = model
+        installStatusItem(model: model)
+        scheduleVisibilityCheck(generation: visibilityGeneration, attempt: 0)
+    }
 
+    /// 设置里的「重新显示菜单栏图标」：清掉旧的再建一个新的，并强制显示。
+    func reinstall() {
+        rebuildStatusItem()
+        scheduleVisibilityCheck(generation: visibilityGeneration, attempt: 1)
+    }
+
+    private func rebuildStatusItem() {
+        close()
+        cancellables.removeAll()
+        if let item {
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        item = nil
+        visibilityGeneration += 1
+        guard let model else { return }
+        installStatusItem(model: model)
+    }
+
+    private func installStatusItem(model: AppModel) {
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        status.isVisible = true
         if let button = status.button {
             button.image = symbol(done: false)
             button.target = self
@@ -28,6 +55,7 @@ final class StatusItemController: NSObject {
         }
         item = status
 
+        cancellables.removeAll()
         model.objectWillChange
             .sink { [weak self] _ in
                 DispatchQueue.main.async { self?.refresh() }
@@ -37,12 +65,58 @@ final class StatusItemController: NSObject {
         refresh()
     }
 
+    /// 更新后系统偶尔会把旧的菜单栏项藏起来或留在看不见的位置；启动后确认它真的挂上了，
+    /// 不行就重建（最多两次，避免影响正常启动）。
+    private func scheduleVisibilityCheck(generation: Int, attempt: Int) {
+        let delay: TimeInterval = attempt == 0 ? 1.2 : 1.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, generation == self.visibilityGeneration, let status = self.item else { return }
+            status.isVisible = true
+            let button = status.button
+            let attached = button?.window != nil && (button?.bounds.width ?? 0) > 1
+            if attached || attempt >= 2 {
+                if !attached {
+                    NSLog("ZenDay 菜单栏图标仍未挂上（visible=%@ window=%@ width=%.1f）",
+                          String(describing: status.isVisible),
+                          String(describing: button?.window != nil),
+                          button?.bounds.width ?? 0)
+                }
+                return
+            }
+            self.rebuildStatusItem()
+            self.scheduleVisibilityCheck(generation: self.visibilityGeneration, attempt: attempt + 1)
+        }
+    }
+
     private func symbol(done: Bool) -> NSImage? {
-        let image = NSImage(
-            systemSymbolName: done ? "checkmark.circle.fill" : "checkmark.circle",
-            accessibilityDescription: "今日清单"
-        )
-        image?.isTemplate = true
+        let name = done ? "checkmark.circle.fill" : "checkmark.circle"
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: "今日清单")
+            ?? NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "今日清单")
+            ?? fallbackSymbol(done: done)
+        image.isTemplate = true
+        return image
+    }
+
+    /// 系统图标取不到时自己画一个 18pt 的模板图标，保证菜单栏里看得见。
+    private func fallbackSymbol(done: Bool) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+            NSColor.black.setStroke()
+            let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 3.5, dy: 3.5))
+            circle.lineWidth = 1.4
+            circle.stroke()
+            if done {
+                let check = NSBezierPath()
+                check.lineWidth = 1.6
+                check.lineCapStyle = .round
+                check.lineJoinStyle = .round
+                check.move(to: NSPoint(x: 5.8, y: 9))
+                check.line(to: NSPoint(x: 8.1, y: 6.6))
+                check.line(to: NSPoint(x: 12.3, y: 11.4))
+                check.stroke()
+            }
+            return true
+        }
+        image.isTemplate = true
         return image
     }
 
@@ -114,6 +188,11 @@ final class StatusItemController: NSObject {
         popover?.performClose(nil)
         popover = nil
         hosting = nil
+    }
+
+    /// 排查用：当前菜单栏项有没有挂到状态栏窗口上。
+    var isAttached: Bool {
+        item?.isVisible == true && item?.button?.window != nil && (item?.button?.bounds.width ?? 0) > 1
     }
 
     /// 弹窗内容切换后（例如点了「延续昨天」），按新内容重新贴合高度。

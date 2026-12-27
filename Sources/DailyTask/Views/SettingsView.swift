@@ -161,6 +161,20 @@ struct SettingsScreen: View {
                     .help("打开两列安排窗口，重新挑今天要做的")
             }
 
+            HStack(spacing: 8) {
+                Text("菜单栏图标被系统藏起来时")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.secondary)
+                Spacer()
+                Button("重新显示菜单栏图标") {
+                    StatusItemController.shared.reinstall()
+                }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.accent)
+                    .help("清掉旧的菜单栏项再建一个，并强制显示")
+            }
+
             Text("没做完的事留在总清单里，不会自动排进下一天。总清单最多放 \(TaskStore.totalOpenLimit) 条未完成。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)

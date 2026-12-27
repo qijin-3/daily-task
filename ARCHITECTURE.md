@@ -31,7 +31,7 @@ scripts/                   构建、校验、界面预览、安装、重置数�
 - App 由 `scripts/build-app.sh` 组装成 `.build/ZenDay.app`，固定证书签名后直接跑；命令见 `AGENTS.md`「运行与检查」。
 - 小组件由 `scripts/build-widget.sh` 编译成 `.build/ZenDayWidget.appex`，`build-app.sh` 把它嵌到 `ZenDay.app/Contents/PlugIns/`，再用带沙盒权限的签名签好；外面重签 App 时不再 `--deep`，免得冲掉小组件的 entitlements。
 - 小组件用 Xcode 自带的 Swift 6.4 工具链（`/Applications/Xcode.app/.../Toolchains/XcodeDefault.xctoolchain/usr/bin/swift`，直接调用，不走会检查许可的 `/usr/bin` 包装）构建，产出 `.swiftconstvalues`；再跑 `appintentsmetadataprocessor` 生成 `Metadata.appintents` 放进 `.appex/Contents/Resources/`。**没有这份元数据，小组件里的勾选按钮点了会报「There is no metadata for ToggleTaskIntent」**。命令行入口要链接 `-e _NSExtensionMain`（Package.swift 的 linkerSettings），不是普通命令行 `main`。
-- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 24）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
+- **改了小组件代码要同步加 `Support/WidgetInfo.plist` 的 `CFBundleVersion`**（当前 25）：版本号不变时 chronod 会继续用旧快照缓存，桌面看起来像新界面没生效。安装后如旧扩展进程还在，可退出重开 App/等 chronod 重启扩展；本轮用 `kill` 旧扩展进程验证过。
 - 本机 Xcode 已装（`/Applications/Xcode.app`），但许可协议还没同意，默认 `swift` 会直接退出；`scripts/env.sh` 发现这种情况就退回 Command Line Tools 的 Swift。AppIntents 的 `@Parameter` 宏仍从 Xcode 里的 `libAppIntentsMacros.dylib` 加载；没有 Xcode 的机器构建时跳过小组件，App 和单测照常。
 - 数据目录：App 与小组件都用 `~/Library/Application Support/DailyTask/`。不再用 App Group 容器——macOS 26 上每次替换 ad-hoc 签名的新版本，容器的保护记录会失效，`open()` 一直卡住，App 起不来，其他进程也读不了。小组件通过沙盒的 home-relative 例外读同一个目录（见 §7），不迁数据。
 - 还没做的：`.xcodeproj`、签名团队、`xcodebuild test`。
@@ -291,6 +291,7 @@ App 侧处理：
 ## 11. 菜单栏与更新
 
 - 菜单栏图标由 `StatusItemController` 用 `NSStatusBar` 自己建：左键弹 `NSPopover`（里面是 `MenuBarPanel`），右键弹 `NSMenu`（打开清单 / 设置 / 重启 / 退出）。不再用 SwiftUI `MenuBarExtra`。
+- 菜单栏图标自愈（2026-12-27 加，另一台 Mac 升 0.10.3 后 App 在跑但图标不见）：`installStatusItem` 创建后显式 `status.isVisible = true`；1.2 秒后检查 `button.window != nil && button.bounds.width > 1`，没挂上就 `rebuildStatusItem()`（移除旧项、重建、generation 递增防旧回调）再查，最多共两次重试；仍失败只 `NSLog` 不影响主进程。SF Symbol `checkmark.circle(.fill)` 取不到时用 `fallbackSymbol` 自绘 18pt 模板 NSImage。`StatusItemController.reinstall()` 同时挂在设置 → 清单显示 →「重新显示菜单栏图标」按钮，可手动清旧项重建并强制显示。
 - 清单右上角只留项目、记录、设置三个图标；不再放「安排今天」文字按钮和同步状态点。重新安排今天走设置里的入口。
 - 每天第一次（`lastPlanDay != today`）左键只出 `DayStartView`；`开始安排` 打开 `WindowManager.showPlanning()`，`延续昨天` 直接进今天。进入今天后，清单右上角只有项目 / 记录 / 设置三个图标；想再安排今天走设置里的「重新安排今天」。
 - 数字和图标在 `AppModel.objectWillChange` 时刷新。
@@ -299,6 +300,6 @@ App 侧处理：
 
 ## 12. 版本检测
 
-- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.3（@today 快捷命令、安排窗口昨日高亮与「全部加到今天」，build 24；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.3 / 24）。MCP 的 `serverInfo.version` 同步到 0.10.3。
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.4（@today 快捷命令、安排窗口昨日任务自然标红与「全部加到今天」、菜单栏图标自动重挂与恢复按钮，build 25；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.4 / 25）。MCP 的 `serverInfo.version` 同步到 0.10.4。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。
