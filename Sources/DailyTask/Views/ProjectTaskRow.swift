@@ -15,8 +15,8 @@ struct ProjectTaskRow: View {
                 HStack(alignment: .center, spacing: Metrics.checkGap) {
                     Button(action: onToggle) {
                         CircleCheck(isDone: task.isDone)
-                            .frame(width: 22, height: 20)
-                            .contentShape(Rectangle())
+                            .accessibilityLabel(task.title)
+                            .accessibilityValue(task.isDone ? "已完成" : "未完成")
                     }
                     .buttonStyle(.plain)
                     .help(task.isDone ? "取消完成" : "标记完成")

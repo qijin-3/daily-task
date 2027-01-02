@@ -7,14 +7,14 @@
 <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" />
 <style>
   :root{
-    --ink:#111112; --secondary:#8A8A8E; --tertiary:#B0B0B5;
-    --hairline:#E4E4E6; --dashed:#D9D9DC; --paper:#FFFFFF; --field:#FFFFFF;
-    --accent:#FF3B30; --hover:rgba(17,17,18,.03); --track:rgba(17,17,18,.05); --page:#F2F2F4;
+    --ink:#282431; --secondary:#706B76; --tertiary:#817B87;
+    --hairline:#E4DFDB; --dashed:#DDD7D3; --paper:#FBF8F4; --field:#EFEEF8; --pen:#3935BF;
+    --accent:#D54D39; --hover:rgba(17,17,18,.03); --track:rgba(17,17,18,.05); --page:#F5F1EB;
   }
   [data-theme="dark"]{
-    --ink:#F2F2F4; --secondary:#9B9BA0; --tertiary:#6E6E74;
-    --hairline:#2C2C2E; --dashed:#3A3A3D; --paper:#131315; --field:#1C1C1F;
-    --accent:#FF453A; --hover:rgba(242,242,244,.05); --track:rgba(242,242,244,.08); --page:#000;
+    --ink:#F5F1EB; --secondary:#B4AFBD; --tertiary:#9C97A6;
+    --hairline:#403E48; --dashed:#494650; --paper:#201F26; --field:#302F40; --pen:#ABA9FF;
+    --accent:#FF8975; --hover:rgba(242,242,244,.05); --track:rgba(242,242,244,.08); --page:#000;
   }
   *{box-sizing:border-box}
   body{
@@ -115,7 +115,8 @@
     flex:1; border:1px solid var(--hairline); background:var(--field); border-radius:10px;
     padding:8px 10px; font-size:13.5px; color:var(--ink);
   }
-  .input.focus{border-color:var(--accent)}
+  .input.focus{border-color:var(--pen); box-shadow:0 0 0 3px color-mix(in srgb,var(--pen) 12%,transparent)}
+  #dateText{color:var(--pen);font-family:monospace}
   .hint{display:flex; justify-content:space-between; font-size:11.5px; color:var(--tertiary); margin-top:7px}
   .entries{display:flex; gap:14px; align-items:center; font-size:11.5px; color:var(--secondary); margin-top:9px}
   .entries .sync{margin-left:auto; display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--tertiary)}

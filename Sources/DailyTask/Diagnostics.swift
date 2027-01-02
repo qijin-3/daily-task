@@ -10,7 +10,7 @@ import DailyTaskKit
 enum Diagnostics {
     static func printIfRequested() {
         guard CommandLine.arguments.contains("--print-paths") else { return }
-        let paths = StorePaths.default
+        let paths = TaskStore().paths
         let group = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: StorePaths.appGroupIdentifier
         )
@@ -65,11 +65,11 @@ enum Diagnostics {
         }
         let client = WebDAVClient(
             serverURL: SyncConfiguration.normalizedServer(webdav.server),
-            directory: webdav.directory.isEmpty ? "每日清单" : webdav.directory,
+            directory: webdav.remoteDirectory,
             credentials: WebDAVCredentials(account: account, password: password)
         )
-        let service = SyncService(store: store, client: client, paths: paths, storage: storage)
-        print("同步：\(client.serverURL.absoluteString) → \(webdav.directory)")
+        let service = SyncService(store: store, client: client, paths: store.paths, storage: storage)
+        print("同步：\(client.serverURL.absoluteString) → \(webdav.remoteDirectory)")
 
         let semaphore = DispatchSemaphore(value: 0)
         var summary = ""
@@ -95,7 +95,7 @@ enum Diagnostics {
     /// 排查用：`DailyTask --dump-state` 打印今天算哪天、有多少任务、各在哪天。
     static func dumpStateIfRequested() {
         guard CommandLine.arguments.contains("--dump-state") else { return }
-        let paths = StorePaths.default
+        let paths = TaskStore().paths
         let storage = LocalFileStorage()
         guard let data = try? storage.read(paths.stateURL) else {
             print("没有 state.json：\(paths.stateURL.path)")
@@ -240,7 +240,8 @@ enum Diagnostics {
                         var captured = false
                         for window in NSApplication.shared.windows {
                             print("window=\(window.className) level=\(window.level.rawValue) visible=\(window.isVisible) frame=\(window.frame)")
-                            guard window.level.rawValue != 25, window.isVisible,
+                            // 弹层和状态栏图标可能同为 level 25，只排除图标本身。
+                            guard window !== statusWindow, window.isVisible,
                                   let view = window.contentView, view.bounds.height > 40
                             else { continue }
                             if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {

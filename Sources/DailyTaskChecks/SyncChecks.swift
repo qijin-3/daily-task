@@ -154,6 +154,7 @@ enum SyncChecks {
             case "PROPFIND":
                 return (207, Data(inboxListing.utf8))
             case "GET":
+                if path.hasSuffix("state.json") { return (404, Data()) }
                 if path.hasSuffix("a.txt") {
                     return (200, Data("- [重要] 交报销单 #日常\n- 回复王工的邮件\n".utf8))
                 }
@@ -217,6 +218,89 @@ enum SyncChecks {
 
         StubURLProtocol.reset()
         try onlyChangedFilesAreUploaded()
+        try multipleLists()
+    }
+
+    private static func multipleLists() throws {
+        let storage = MemoryStorage()
+        let paths = StorePaths(root: URL(fileURLWithPath: "/tmp/lists-test"))
+        let a = TaskStore(paths: paths, storage: storage)
+        _ = a.addTask(text: "默认任务")
+        var config = WebDAVSettings(account: "me@example.com", enabled: true)
+        config.listName = "工作"
+        try a.selectList(config)
+        expect(a.state.tasks.isEmpty)
+        let row = try require(a.addPlannedTask(text: "同步"))
+        let project = try require(a.addProject(named: "项目"))
+        a.setProject(row.id, to: project.id)
+        let reloaded = TaskStore(paths: paths, storage: storage)
+        expectEqual(reloaded.settings.webdav?.listName, "工作")
+        expectEqual(reloaded.tasks(on: a.today).first?.id, row.id)
+        config.listName = "私人"
+        try a.selectList(config, copyCurrent: true)
+        expectEqual(a.state.tasks.first?.id, row.id)
+        _ = a.toggleDone(row.id)
+        config.listName = nil
+        try a.selectList(config)
+        expectEqual(a.state.tasks.map(\.title), ["默认任务"])
+        config.listName = "工作"
+        try a.selectList(config)
+        expectFalse(a.state.tasks[0].isDone, "切回原清单时不混入副本勾选")
+        expectFalse(WebDAVSettings.validListName("../bad"), "拒绝路径")
+        expectFalse(WebDAVSettings.validListName("a/b"), "拒绝路径")
+        let b = TaskStore(paths: StorePaths(root: URL(fileURLWithPath: "/tmp/lists-b")), storage: storage)
+        try b.selectList(config)
+        let session = URLSessionConfiguration.ephemeral
+        session.protocolClasses = [StubURLProtocol.self]
+        let client = WebDAVClient(serverURL: URL(string: "https://example.com/dav/")!, directory: config.remoteDirectory, credentials: makeClient().credentials,
+                                  session: URLSession(configuration: session))
+        func sync(_ store: TaskStore) throws -> SyncReport {
+            try runSync(SyncService(store: store, client: client, paths: store.paths, storage: storage)).get()
+        }
+        StubURLProtocol.reset()
+        defer { StubURLProtocol.reset() }
+        var remote: Data?
+        var reject = false
+        StubURLProtocol.respond = { request in
+            if request.httpMethod == "PROPFIND" { return (404, Data()) }
+            if request.url?.lastPathComponent == "state.json" {
+                if request.httpMethod == "GET" { return (remote == nil ? 404 : 200, remote ?? Data()) }
+                if request.httpMethod == "PUT" {
+                    let header = remote == nil ? "If-None-Match" : "If-Match"
+                    guard !reject, request.value(forHTTPHeaderField: header) == (remote == nil ? "*" : "\"test-version\"") else { return (412, Data()) }
+                    remote = StubURLProtocol.bodies.last
+                }
+            }
+            return (201, Data())
+        }
+        _ = try sync(a)
+        _ = try sync(b)
+        expectEqual(b.task(withID: row.id)?.projectId, project.id)
+        _ = b.toggleDone(row.id)
+        _ = try sync(b)
+        _ = a.addTask(text: "本机新增")
+        _ = try sync(a)
+        expectEqual(a.task(withID: row.id)?.isDone, true)
+        _ = try sync(b)
+        expectEqual(b.state.tasks.count, 2)
+        _ = a.updateText(row.id, title: "A")
+        _ = b.updateText(row.id, title: "B")
+        _ = try sync(b)
+        let report = try sync(a)
+        expect(report.message?.contains("backup") == true)
+        expectEqual(a.task(withID: row.id)?.title, "B")
+        a.deleteTask(row.id)
+        reject = true
+        do { _ = try sync(a); expect(false, "应拒绝过期写入") }
+        catch WebDAVError.unexpectedStatus(412) {}
+        reject = false
+        _ = try sync(a)
+        _ = try sync(b)
+        expectEqual(b.state.tasks.first(where: { $0.id == row.id })?.status, .deleted)
+        remote = Data("broken".utf8)
+        do { _ = try sync(a); expect(false, "不能覆盖损坏的清单") }
+        catch is DecodingError {}
+        expectEqual(remote, Data("broken".utf8))
     }
 
     /// 内容没变就不重复传：省请求，避开坚果云限流。
@@ -241,8 +325,16 @@ enum SyncChecks {
         _ = store.addTask(text: "买牛奶")
 
         StubURLProtocol.reset()
+        var state: Data?
         StubURLProtocol.respond = { request in
             if request.httpMethod == "PROPFIND" { return (207, Data(emptyListing.utf8)) }
+            if request.httpMethod == "GET" { return (state == nil ? 404 : 200, state ?? Data()) }
+            if request.httpMethod == "MOVE" {
+                guard request.value(forHTTPHeaderField: "Overwrite") == "F" else { return (409, Data()) }
+            }
+            if request.httpMethod == "PUT", request.url?.pathExtension == "json" {
+                state = StubURLProtocol.bodies.last
+            }
             return (201, Data())
         }
 

@@ -18,6 +18,7 @@ struct PlanWindowView: View {
             PlanBacklogColumn(model: model, initialSearch: backlogSearch)
                 .frame(width: 380)
         }
+        .id(model.store.paths.root)
         .frame(minWidth: 900, minHeight: 560)
         .background(Palette.paper)
         .overlay(alignment: .bottom) { PanelToast(model: model) }

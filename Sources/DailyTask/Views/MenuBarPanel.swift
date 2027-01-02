@@ -22,6 +22,7 @@ struct MenuBarPanel: View {
                 PanelFooter(model: model, inputFocused: $inputFocused)
             }
         }
+        .id(model.store.paths.root)
         .frame(width: Metrics.panelWidth)
         .background(Palette.paper)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
@@ -49,12 +50,32 @@ struct MenuBarPanel: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(model.dateLineTitle)
-                    .font(Typo.dateSmall)
-                    .foregroundStyle(Palette.secondary)
-                    .monospacedDigit()
+            HStack(spacing: 6) {
+                Button { model.isCalendarOpen.toggle() } label: {
+                    HStack(spacing: 6) {
+                        GreetingFlower(done: model.dayProgress.done, today: model.isViewingToday)
+                        Text(model.dateLineTitle)
+                            .fixedSize()
+                            .font(Typo.dateSmall)
+                            .foregroundStyle(Palette.pen)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("打开或收起日历")
+                if let name = model.settings.webdav?.listName {
+                    Text(name).font(Typo.hint).foregroundStyle(Palette.secondary)
+                        .lineLimit(1).truncationMode(.tail).help(name)
+                }
                 Spacer(minLength: 8)
+                if model.isViewingToday && !model.dayTasks.isEmpty {
+                    Button("安排今天", action: openPlanning)
+                        .fixedSize()
+                        .font(Typo.hint)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Palette.secondary)
+                        .padding(.trailing, 6)
+                }
                 entries
             }
             DateBarView(model: model) {
@@ -109,7 +130,7 @@ struct MenuBarPanel: View {
     private var liveDayContent: some View {
         if model.dayTasks.isEmpty {
             AutoSizedScroll {
-                EmptyStateView(kind: model.isFutureDay ? .futureEmpty : .todayEmpty)
+                EmptyStateView(kind: model.isFutureDay ? .futureEmpty : .todayEmpty(openPlanning))
             }
         } else if model.visibleDayTasks.isEmpty {
             AutoSizedScroll {
@@ -165,7 +186,7 @@ struct MenuBarPanel: View {
                     } label: {
                         Text(model.hideButtonTitle)
                             .font(Typo.listBar)
-                            .foregroundStyle(model.hideCompleted ? Palette.accent : Palette.secondary)
+                            .foregroundStyle(model.hideCompleted ? Palette.pen : Palette.secondary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -192,7 +213,7 @@ struct MenuBarPanel: View {
         if !collapsed {
             if tasks.isEmpty {
                 if group == .important, !model.hideCompleted {
-                    Text("这一天还没有重点。拖一条进来，或者按 ⌘ + 回车 加一条。")
+                    Text("拖一条任务到这里，设为重点。")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Palette.tertiary)
                         .padding(.vertical, 8)

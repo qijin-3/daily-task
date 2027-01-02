@@ -4,7 +4,7 @@ import DailyTaskKit
 // Swift 标准库里有个 TaskGroup（并发用的），这里显式指回本项目的分组类型。
 typealias TaskGroup = DailyTaskKit.TaskGroup
 
-/// 视觉参数见 design.md。白底、近黑字、一个红点；不画卡片、不用渐变。
+/// 视觉参数见 design.md。暖纸底、墨色字、蓝色操作；不画卡片、不用渐变。
 enum Palette {
     static func hex(_ value: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(
@@ -21,21 +21,23 @@ enum Palette {
         })
     }
 
-    static let ink = adaptive(hex(0x111112), hex(0xF2F2F4))
-    static let secondary = adaptive(hex(0x8A8A8E), hex(0x9B9BA0))
-    static let tertiary = adaptive(hex(0xB0B0B5), hex(0x6E6E74))
-    static let hairline = adaptive(hex(0xE4E4E6), hex(0x2C2C2E))
-    static let dashed = adaptive(hex(0xD9D9DC), hex(0x3A3A3D))
-    static let paper = adaptive(hex(0xFFFFFF), hex(0x131315))
-    static let field = adaptive(hex(0xFFFFFF), hex(0x1C1C1F))
-    static let accent = adaptive(hex(0xFF3B30), hex(0xFF453A))
-    static let accentTint = adaptive(hex(0xFF3B30, alpha: 0.12), hex(0xFF453A, alpha: 0.20))
-    static let hover = adaptive(hex(0x111112, alpha: 0.03), hex(0xF2F2F4, alpha: 0.05))
+    static let ink = adaptive(hex(0x282431), hex(0xF5F1EB))
+    static let secondary = adaptive(hex(0x706B76), hex(0xB4AFBD))
+    static let tertiary = adaptive(hex(0x817B87), hex(0x9C97A6))
+    static let hairline = adaptive(hex(0xE4DFDB), hex(0x403E48))
+    static let dashed = adaptive(hex(0xDDD7D3), hex(0x494650))
+    static let paper = adaptive(hex(0xFBF8F4), hex(0x201F26))
+    static let pen = adaptive(hex(0x3935BF), hex(0xABA9FF))
+    static let field = adaptive(hex(0xEFEEF8), hex(0x302F40))
+    static let accent = adaptive(hex(0xD54D39), hex(0xFF8975))
+    static let accentTint = adaptive(hex(0xD54D39, alpha: 0.12), hex(0xFF8975, alpha: 0.20))
+    static let hover = adaptive(hex(0x282431, alpha: 0.03), hex(0xF5F1EB, alpha: 0.05))
     /// 主窗口页签的浅灰轨道底。
-    static let tabTrack = adaptive(hex(0x111112, alpha: 0.05), hex(0xF2F2F4, alpha: 0.08))
-    static let toastBackground = adaptive(hex(0x111112, alpha: 0.94), hex(0x2C2C2E, alpha: 0.96))
+    static let tabTrack = adaptive(hex(0x282431, alpha: 0.05), hex(0xF5F1EB, alpha: 0.08))
+    static let toastBackground = adaptive(hex(0x282431, alpha: 0.94), hex(0x403E48, alpha: 0.96))
     /// 只给「同步成功」这种极小提示用，任务不用绿色。
     static let success = adaptive(hex(0x2F7D5B), hex(0x4FA37C))
+    static let checkFill = adaptive(hex(0x706B76), hex(0x787384))
     /// 实心勾圈里的对勾，深浅都用白色。
     static let checkMark = Color.white
 }
@@ -57,9 +59,9 @@ enum Metrics {
 
 enum Typo {
     static let hero = Font.system(size: 26, weight: .semibold)
-    static let dateSmall = Font.system(size: 11.5)
+    static let dateSmall = Font.system(size: 11.5, weight: .medium, design: .monospaced)
     static let groupLabel = Font.system(size: 11, weight: .semibold)
-    static let groupCount = Font.system(size: 11).monospacedDigit()
+    static let groupCount = Font.system(size: 11, design: .monospaced)
     static let rowTitle = Font.system(size: 14.5)
     static let rowMeta = Font.system(size: 11.5)
     static let listBar = Font.system(size: 11.5)
@@ -112,19 +114,22 @@ struct DashedLineShape: Shape {
 /// 圆形勾选：未完成是细圈，完成是实心灰圆 + 白色对勾（2026-12-02 按 Todoist 截图改）。
 struct CircleCheck: View {
     let isDone: Bool
-    var isHovering: Bool = false
+    @State private var isHovering = false
 
     var body: some View {
         ZStack {
             if isDone {
-                Circle().fill(Palette.secondary)
+                Circle().fill(Palette.checkFill)
                 Icon(icon: .check, size: Metrics.checkGlyph, color: Palette.checkMark)
             } else {
-                Circle()
-                    .strokeBorder(isHovering ? Palette.accent : Palette.hairline, lineWidth: 1.5)
+                Circle().fill(isHovering ? Palette.pen.opacity(0.12) : Color.clear)
+                Circle().strokeBorder(isHovering ? Palette.pen : Palette.tertiary.opacity(0.65), lineWidth: 1.4)
             }
         }
         .frame(width: Metrics.checkbox, height: Metrics.checkbox)
+        .frame(width: 24, height: 24)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
     }
 }
 
@@ -137,7 +142,7 @@ struct PastCircle: View {
         ZStack {
             switch kind {
             case .done:
-                Circle().fill(Palette.secondary)
+                Circle().fill(Palette.checkFill)
                 Icon(icon: .check, size: Metrics.checkGlyph, color: Palette.checkMark)
             case .carried:
                 Circle().strokeBorder(Palette.hairline, lineWidth: 1.5)
@@ -184,5 +189,27 @@ private struct ContentHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+extension View {
+    func captureSurface(focused: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Metrics.inputRadius)
+        return background(shape.fill(Palette.field))
+            .overlay(shape.strokeBorder(focused ? Palette.pen : Palette.hairline))
+            .background(shape.inset(by: -3).fill(Palette.pen.opacity(focused ? 0.12 : 0)))
+    }
+}
+
+struct PrimaryActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Palette.paper)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(Capsule().fill(Palette.pen))
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.76 : 1)
     }
 }

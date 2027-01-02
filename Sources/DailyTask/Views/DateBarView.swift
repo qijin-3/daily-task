@@ -32,7 +32,7 @@ struct DateBarView<Trailing: View>: View {
     private func chevron(_ symbol: PhIcon, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Icon(icon: symbol, size: 13, color: Palette.tertiary)
-                .frame(width: 16, height: 22)
+                .frame(width: 22, height: 26)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -41,7 +41,7 @@ struct DateBarView<Trailing: View>: View {
     }
 }
 
-/// 小日历。周一开头，有记录的日子点一个灰点，今天用红圈。
+/// 小日历。周一开头，有记录的日子点一个灰点，今天用蓝圈。
 struct CalendarPanel: View {
     let today: DayKey
     let selected: DayKey
@@ -118,7 +118,7 @@ struct CalendarPanel: View {
                 Button("回到今天") { onToday() }
                     .buttonStyle(.plain)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(selected == today ? Palette.tertiary : Palette.accent)
+                    .foregroundStyle(selected == today ? Palette.tertiary : Palette.pen)
                     .disabled(selected == today)
                 Spacer()
                 Text("有记录的日子带小点")
@@ -142,12 +142,12 @@ struct CalendarPanel: View {
                 if isSelected {
                     Circle().fill(Palette.ink)
                 } else if isToday {
-                    Circle().strokeBorder(Palette.accent, lineWidth: 1)
+                    Circle().strokeBorder(Palette.pen, lineWidth: 1)
                 }
                 Text("\(dayNumber(day))")
                     .font(.system(size: 12))
                     .foregroundStyle(
-                        isSelected ? Palette.paper : (isToday ? Palette.accent : Palette.ink)
+                        isSelected ? Palette.paper : (isToday ? Palette.pen : Palette.ink)
                     )
                     .monospacedDigit()
                 if hasRecord(day), !isSelected {

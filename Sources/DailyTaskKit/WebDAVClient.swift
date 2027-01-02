@@ -45,6 +45,7 @@ public enum WebDAVError: LocalizedError, Equatable {
             return "现在没联网，等联网后自动补传"
         case .conflict:
             return "网盘不认这个目录（409），检查服务器地址和目录名"
+        case .unexpectedStatus(412): return "另一台设备刚改了清单，请重新同步"
         case .unexpectedStatus(let code):
             return "网盘返回了 \(code)"
         case .badPayload(let detail):
@@ -164,10 +165,54 @@ public final class WebDAVClient {
         collectionsReady = true
     }
 
+    public func listNames() async throws -> [String] {
+        let entries: [WebDAVEntry]
+        do { entries = try await propfind("lists") }
+        catch WebDAVError.notFound { return [] }
+        let prefix = url(for: "lists").path
+        let names = entries.compactMap { entry -> String? in
+            guard entry.isCollection else { return nil }
+            let path = entry.path.hasPrefix("/") ? entry.path : (URL(string: entry.path)?.path ?? "")
+            let parent = (path as NSString).deletingLastPathComponent
+            guard parent == prefix, WebDAVSettings.validListName(entry.name) else { return nil }
+            return entry.name
+        }
+        return Set(names).sorted()
+    }
+
+    func readState() async throws -> (Data, String?)? {
+        var request = URLRequest(url: url(for: "state.json"), cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue(credentials.basicAuthHeader, forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await responseData(request)
+            return (data, response.value(forHTTPHeaderField: "ETag"))
+        } catch WebDAVError.notFound { return nil }
+    }
+
+    func writeState(_ data: Data, condition: String) async throws {
+        let path = LocalExporter.statePath
+        // 坚果云忽略 If-None-Match: *，首写用禁止覆盖的 MOVE。
+        if condition == "*", serverURL.host == "dav.jianguoyun.com" {
+            let staging = "initial-\(UUID().uuidString).json"
+            try await put(data, to: staging, contentType: "application/json")
+            do { try await move(from: staging, to: path, overwrite: false) }
+            catch {
+                try? await delete(staging)
+                if error as? WebDAVError == .conflict { throw WebDAVError.unexpectedStatus(412) }
+                throw error
+            }
+        } else {
+            try await put(data, to: path, contentType: "application/json", condition: condition)
+        }
+    }
+
     /// 上传/覆盖一个文件。
-    public func put(_ data: Data, to path: String, contentType: String = "text/plain; charset=utf-8") async throws {
+    public func put(_ data: Data, to path: String, contentType: String = "text/plain; charset=utf-8", condition: String? = nil) async throws {
         var request = URLRequest(url: url(for: path))
         request.httpMethod = "PUT"
+        if let condition {
+            request.setValue(condition, forHTTPHeaderField: condition == "*" ? "If-None-Match" : "If-Match")
+        }
         request.httpBody = data
         request.setValue(credentials.basicAuthHeader, forHTTPHeaderField: "Authorization")
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
@@ -183,12 +228,12 @@ public final class WebDAVClient {
     }
 
     /// 服务端挪文件（inbox 归档用）。
-    public func move(from source: String, to destination: String) async throws {
+    public func move(from source: String, to destination: String, overwrite: Bool = true) async throws {
         var request = URLRequest(url: url(for: source))
         request.httpMethod = "MOVE"
         request.setValue(credentials.basicAuthHeader, forHTTPHeaderField: "Authorization")
         request.setValue(url(for: destination).absoluteString, forHTTPHeaderField: "Destination")
-        request.setValue("T", forHTTPHeaderField: "Overwrite")
+        request.setValue(overwrite ? "T" : "F", forHTTPHeaderField: "Overwrite")
         _ = try await send(request)
     }
 
@@ -240,6 +285,10 @@ public final class WebDAVClient {
     }
 
     private func send(_ request: URLRequest) async throws -> Data {
+        try await responseData(request).0
+    }
+
+    private func responseData(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
         do {
@@ -255,7 +304,7 @@ public final class WebDAVClient {
         }
         switch http.statusCode {
         case 200..<300:
-            return data
+            return (data, http)
         case 401, 403:
             throw WebDAVError.unauthorized
         case 404:

@@ -16,6 +16,15 @@ struct WebDAVSettingsCard: View {
     @State private var hasSavedPassword = false
     @State private var justSaved = false
 
+    @State private var lists: [String] = []
+    @State private var selected = ""
+    @State private var creating = false
+    @State private var name = ""
+    @State private var copyCurrent = false
+    @State private var loading = false
+    @State private var notice: String?
+    @State private var problem: String?
+
     private let intervalOptions = [5, 10, 15, 30, 60]
 
     var body: some View {
@@ -52,6 +61,35 @@ struct WebDAVSettingsCard: View {
                 .font(.system(size: 12.5))
             }
 
+            if let active = model.settings.webdav, active.enabled && hasChanges {
+                Text("当前同步 · " + (active.listName ?? "默认清单"))
+                    .font(Typo.hint)
+                    .foregroundStyle(Palette.pen)
+            }
+            field("同步清单") {
+                if creating {
+                    TextField("新清单名称", text: $name).textFieldStyle(.roundedBorder)
+                    Button("取消") { creating = false }
+                } else {
+                    Picker("同步清单", selection: $selected) {
+                        Text("默认清单").tag("")
+                        ForEach(lists, id: \.self) { Text($0).tag($0) }
+                    }
+                    .labelsHidden()
+                    Button(loading ? "读取中…" : "读取网盘") { fetchLists() }
+                    Button("新建") { creating = true; copyCurrent = false; name = "" }
+                }
+            }
+            .controlSize(.small)
+
+            if creating {
+                Toggle("复制当前任务和项目", isOn: $copyCurrent).font(Typo.button)
+            }
+            Text(problem ?? notice ?? "两台 Mac 选择同一份清单即可同步。切换后，原清单仍保留在本机。")
+                .font(Typo.hint)
+                .foregroundStyle(problem == nil ? Palette.secondary : Palette.accent)
+                .fixedSize(horizontal: false, vertical: true)
+
             field("同步方式") {
                 Picker("", selection: modeBinding) {
                     ForEach(SyncMode.allCases, id: \.self) { mode in
@@ -81,11 +119,12 @@ struct WebDAVSettingsCard: View {
             }
 
             HStack(spacing: 12) {
-                Button("保存并同步") { saveWebDAV() }
+                Button(creating ? "新建并同步" : "保存并同步") { saveWebDAV() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.pen)
                 Button("立即同步") { sync.syncNowFromSettings() }
+                    .disabled(hasChanges)
                     .buttonStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.secondary)
@@ -100,12 +139,19 @@ struct WebDAVSettingsCard: View {
                     .foregroundStyle(sync.status.isFailure ? Palette.accent : Palette.tertiary)
             }
 
+            if let message = sync.lastReport?.message, message.contains("backup") {
+                Text(message).font(Typo.hint).foregroundStyle(Palette.secondary)
+            }
             Text("坚果云、Nextcloud、群晖等支持 WebDAV 的网盘都能用。坚果云的密码要在网页版「账户信息 → 安全选项」里生成；密码只进 macOS 钥匙串，不写进任何文件。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(Palette.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .disabled(loading || sync.status == .syncing)
         .onAppear(perform: loadFields)
+        .onChange(of: server) { invalidateLists() }
+        .onChange(of: account) { invalidateLists() }
+        .onChange(of: directory) { invalidateLists() }
     }
 
     // MARK: - 存储
@@ -134,7 +180,6 @@ struct WebDAVSettingsCard: View {
                     webdav.syncMode = newValue
                     settings.webdav = webdav
                 }
-                sync.applySettings()
             }
         )
     }
@@ -148,7 +193,6 @@ struct WebDAVSettingsCard: View {
                     webdav.intervalMinutes = newValue
                     settings.webdav = webdav
                 }
-                sync.applySettings()
             }
         )
     }
@@ -166,40 +210,117 @@ struct WebDAVSettingsCard: View {
 
     private func loadFields() {
         let webdav = model.settings.webdav
+        selected = webdav?.listName ?? ""
+        lists = selected.isEmpty ? [] : [selected]
         server = webdav?.server ?? WebDAVSettings().server
         account = webdav?.account ?? ""
         directory = webdav?.directory.isEmpty == false ? (webdav?.directory ?? "每日清单") : "每日清单"
         hasSavedPassword = !account.isEmpty && SyncConfiguration.keychain.password(account: account) != nil
     }
 
-    private func saveWebDAV() {
-        let trimmedAccount = account.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedDirectory = directory.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedAccount.isEmpty else {
-            sync.refreshStatus()
+    private var hasChanges: Bool {
+        guard let saved = model.settings.webdav else { return true }
+        return creating || selected != (saved.listName ?? "") || !appPassword.isEmpty
+            || saved.account != account || saved.directory != directory || saved.server != server
+            || !saved.enabled
+    }
+
+    private func invalidateLists() {
+        guard let saved = model.settings.webdav,
+              saved.account == account && saved.directory == directory && saved.server == server else {
+            lists = []
+            selected = ""
+            notice = nil
             return
         }
-        if !appPassword.isEmpty {
-            try? SyncConfiguration.keychain.setPassword(appPassword, account: trimmedAccount)
-            appPassword = ""
+    }
+
+    private func connection() throws -> (WebDAVSettings, WebDAVClient) {
+        var config = model.settings.webdav ?? WebDAVSettings()
+        let raw = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: raw.contains("://") ? raw : "https://" + raw),
+              let host = url.host, !host.isEmpty, ["http", "https"].contains(url.scheme),
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
+            throw WebDAVError.badPayload("请检查网盘地址")
         }
-        let hasPassword = SyncConfiguration.keychain.password(account: trimmedAccount) != nil
-        let serverURL = SyncConfiguration.normalizedServer(server).absoluteString
-        model.updateSettings { settings in
-            var webdav = settings.webdav ?? WebDAVSettings()
-            webdav.server = serverURL
-            webdav.account = trimmedAccount
-            webdav.directory = trimmedDirectory.isEmpty ? "每日清单" : trimmedDirectory
-            webdav.hasPassword = hasPassword
-            webdav.enabled = true
-            settings.webdav = webdav
+        let endpoint = SyncConfiguration.normalizedServer(raw)
+        config.server = endpoint.absoluteString
+        config.account = account.trimmingCharacters(in: .whitespacesAndNewlines)
+        config.directory = directory.trimmingCharacters(in: .whitespacesAndNewlines)
+        if config.directory.isEmpty { config.directory = "每日清单" }
+        guard !config.account.isEmpty else { throw WebDAVError.notConfigured }
+        let saved = model.settings.webdav
+        let canReuse = saved?.account == config.account && SyncConfiguration.normalizedServer(saved?.server ?? "") == endpoint
+        let password = appPassword.isEmpty && canReuse
+            ? SyncConfiguration.keychain.password(account: config.account) ?? "" : appPassword
+        guard !password.isEmpty else { throw WebDAVError.badPayload("请填写网盘授权密码") }
+        config.hasPassword = true
+        config.enabled = true
+        config.listName = selected.isEmpty ? nil : selected
+        return (config, WebDAVClient(serverURL: endpoint, directory: config.directory,
+            credentials: WebDAVCredentials(account: config.account, password: password)))
+    }
+
+    private func fetchLists() {
+        loading = true
+        problem = nil
+        Swift.Task {
+            defer { loading = false }
+            do {
+                let (_, client) = try connection()
+                let names = try await client.listNames()
+                lists = names
+                if !selected.isEmpty && !names.contains(selected) { lists.append(selected) }
+                notice = names.isEmpty ? "网盘还没有其他清单，可以新建。" : "选中后点「保存并同步」切换清单。"
+            } catch { problem = error.localizedDescription }
         }
-        hasSavedPassword = hasPassword
-        sync.refreshStatus()
-        sync.syncNowFromSettings()
-        justSaved = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            justSaved = false
+    }
+
+    private func saveWebDAV() {
+        loading = true
+        problem = nil
+        Swift.Task {
+            defer { loading = false }
+            do {
+                let (draft, client) = try connection()
+                var config = draft
+                if creating {
+                    let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard WebDAVSettings.validListName(title), title != "默认清单" else {
+                        problem = "请换一个简短清单名，不含斜杠或特殊字符。"
+                        return
+                    }
+                    guard try await !client.listNames().contains(where: { $0.caseInsensitiveCompare(title) == .orderedSame }) else {
+                        problem = "网盘已有同名清单，请点「读取网盘」选择。"
+                        return
+                    }
+                    config.listName = title
+                }
+                guard sync.status != .syncing else { problem = "正在同步，请稍后再切换"; return }
+                let switching = model.store.paths.selected(config).root != model.store.paths.root
+                if switching && (WindowManager.shared.isPlanningWindowVisible ||
+                    NSApp.windows.contains { $0.isVisible && $0.title == "编辑任务" }) {
+                    problem = "请先结束安排或编辑，再切换清单。"
+                    return
+                }
+                if !appPassword.isEmpty {
+                    try SyncConfiguration.keychain.setPassword(appPassword, account: config.account)
+                }
+                try model.store.selectList(config, copyCurrent: creating && copyCurrent)
+                if switching { model.backToToday() }
+                appPassword = ""
+                account = config.account
+                server = config.server
+                directory = config.directory
+                selected = config.listName ?? ""
+                if !selected.isEmpty && !lists.contains(selected) { lists.append(selected) }
+                creating = false
+                notice = nil
+                hasSavedPassword = true
+                sync.syncNowFromSettings()
+                justSaved = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { justSaved = false }
+            } catch { problem = error.localizedDescription }
         }
     }
 

@@ -121,7 +121,7 @@ enum PreviewRenderer {
         try render(
             MainWindow(model: settingsModel, state: settingsState),
             name: "12-settings",
-            height: 1200,
+            height: 1240,
             width: 560,
             to: directory
         )

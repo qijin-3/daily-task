@@ -23,7 +23,7 @@ public final class TaskStore: ObservableObject {
     @Published public private(set) var settings: AppSettings
     @Published public private(set) var lastErrorMessage: String?
 
-    public let paths: StorePaths
+    public private(set) var paths: StorePaths
     public let calendar: Calendar
     private let storage: FileStorage
     private let clock: () -> Date
@@ -35,13 +35,14 @@ public final class TaskStore: ObservableObject {
         calendar: Calendar = .current,
         now: @escaping () -> Date = Date.init
     ) {
-        self.paths = paths
         self.storage = storage
         self.calendar = calendar
         self.clock = now
 
         let loadedSettings = TaskStore.loadSettings(paths: paths, storage: storage)
         self.settings = loadedSettings
+        let paths = paths.selected(loadedSettings.webdav)
+        self.paths = paths
         self.state = TaskStore.loadState(
             paths: paths,
             storage: storage,
@@ -518,6 +519,43 @@ public final class TaskStore: ObservableObject {
         return project
     }
 
+    /// Commit the selection only after the target can be read or initialized.
+    public func selectList(_ config: WebDAVSettings, copyCurrent: Bool = false) throws {
+        if let name = config.listName, !WebDAVSettings.validListName(name) {
+            throw WebDAVError.badPayload("清单名不能包含路径或特殊字符")
+        }
+        let target = paths.selected(config)
+        var next = settings
+        next.webdav = config
+        if paths.root != target.root {
+            if storage.exists(target.stateURL) {
+                guard !copyCurrent else { throw WebDAVError.badPayload("已有同名本机清单") }
+                guard let data = try storage.read(target.stateURL) else { throw WebDAVError.notFound }
+                _ = try JSONCoding.decode(AppState.self, from: data)
+            } else {
+                let initial = copyCurrent ? state : AppState(lastRollover: today)
+                try storage.write(JSONCoding.encode(initial), to: target.stateURL)
+            }
+            next.lastPlanDay = nil
+        }
+        try storage.write(JSONCoding.encode(next), to: target.settingsURL)
+        if target.root != paths.root {
+            reloadFromDisk()
+            rolloverIfNeeded()
+        } else {
+            settings = next
+        }
+        NotificationCenter.default.post(name: .dailyTaskSettingsDidChange, object: self)
+        notifyChange()
+    }
+
+    func acceptRemote(_ merged: AppState) throws {
+        guard merged != state else { return }
+        try storage.write(JSONCoding.encode(merged), to: paths.stateURL)
+        state = merged
+        notifyChange()
+    }
+
     public func setHideCompleted(_ hidden: Bool) {
         guard settings.hideCompleted != hidden else { return }
         settings.hideCompleted = hidden
@@ -537,6 +575,7 @@ public final class TaskStore: ObservableObject {
     /// 外部改了文件（同步拉下来、agent 写入）后重新读一遍。
     public func reloadFromDisk() {
         let loadedSettings = TaskStore.loadSettings(paths: paths, storage: storage)
+        paths = paths.selected(loadedSettings.webdav)
         let loadedState = TaskStore.loadState(
             paths: paths,
             storage: storage,

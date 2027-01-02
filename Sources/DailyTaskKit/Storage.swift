@@ -135,8 +135,22 @@ public struct StorePaths: Sendable {
 
     public let root: URL
 
+    public let baseRoot: URL
+
     public init(root: URL) {
         self.root = root
+        self.baseRoot = root
+    }
+
+    private init(base: URL, key: String) {
+        baseRoot = base
+        root = base.appendingPathComponent("lists").appendingPathComponent(key)
+    }
+
+    public func selected(_ config: WebDAVSettings?) -> StorePaths {
+        guard let config, let name = config.listName else { return StorePaths(root: baseRoot) }
+        let identity = [config.server, config.account, config.directory, name].joined(separator: "\u{0}")
+        return StorePaths(base: baseRoot, key: SyncService.fingerprint(Data(identity.utf8)))
     }
 
     public static var `default`: StorePaths {
@@ -154,7 +168,7 @@ public struct StorePaths: Sendable {
     }
 
     public var stateURL: URL { root.appendingPathComponent("state.json") }
-    public var settingsURL: URL { root.appendingPathComponent("settings.json") }
+    public var settingsURL: URL { baseRoot.appendingPathComponent("settings.json") }
     public var daysDirectory: URL { root.appendingPathComponent("days", isDirectory: true) }
     public var backupDirectory: URL { root.appendingPathComponent("backup", isDirectory: true) }
     /// 只在本机用的同步账本（不传到坚果云）。

@@ -88,35 +88,34 @@ final class StatusItemController: NSObject {
         }
     }
 
-    private func symbol(done: Bool) -> NSImage? {
-        let name = done ? "checkmark.circle.fill" : "checkmark.circle"
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "今日清单")
-            ?? NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: "今日清单")
-            ?? fallbackSymbol(done: done)
-        image.isTemplate = true
-        return image
-    }
-
-    /// 系统图标取不到时自己画一个 18pt 的模板图标，保证菜单栏里看得见。
-    private func fallbackSymbol(done: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            NSColor.black.setStroke()
-            let circle = NSBezierPath(ovalIn: rect.insetBy(dx: 3.5, dy: 3.5))
-            circle.lineWidth = 1.4
-            circle.stroke()
+    private func symbol(done: Bool) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.translateBy(x: 1.8, y: 0)
+            cg.scaleBy(x: 0.45, y: 0.37)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.setLineWidth(3.3)
+            cg.setStrokeColor(NSColor.black.cgColor)
+            cg.setFillColor(NSColor.black.cgColor)
+            cg.addPath(FlowerMark.stem.cgPath)
+            cg.strokePath()
+            cg.addPath(FlowerMark.petals.cgPath)
             if done {
-                let check = NSBezierPath()
-                check.lineWidth = 1.6
-                check.lineCapStyle = .round
-                check.lineJoinStyle = .round
-                check.move(to: NSPoint(x: 5.8, y: 9))
-                check.line(to: NSPoint(x: 8.1, y: 6.6))
-                check.line(to: NSPoint(x: 12.3, y: 11.4))
-                check.stroke()
+                cg.drawPath(using: .fillStroke)
+                cg.setBlendMode(.clear)
+                cg.move(to: CGPoint(x: 9, y: 14))
+                cg.addLine(to: CGPoint(x: 14, y: 19))
+                cg.addLine(to: CGPoint(x: 23, y: 9))
+                cg.strokePath()
+            } else {
+                cg.strokePath()
+                cg.fillEllipse(in: CGRect(x: 13, y: 11, width: 6, height: 7))
             }
             return true
         }
         image.isTemplate = true
+        image.accessibilityDescription = done ? "今日清单，全部完成" : "今日清单"
         return image
     }
 

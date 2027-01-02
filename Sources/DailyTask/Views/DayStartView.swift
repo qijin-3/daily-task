@@ -19,30 +19,31 @@ struct DayStartView: View {
 
             Spacer(minLength: 24)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 6) {
+                HStack(alignment: .bottom, spacing: 5) {
+                    Wildflower(color: Palette.accent)
+                        .frame(width: 25, height: 37)
+                        .rotationEffect(.degrees(-17), anchor: .bottom)
+                    Wildflower()
+                        .frame(width: 43, height: 65)
+                        .rotationEffect(.degrees(7), anchor: .bottom)
+                }
+                .padding(.bottom, 13)
                 Text("新的一天开始了")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.secondary)
                 Text("你想怎么安排？")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Palette.ink)
             }
-            .padding(.leading, 4)
+            .frame(maxWidth: .infinity)
 
             Spacer(minLength: 24)
 
             Button(action: onStart) {
                 Text("开始安排")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.paper)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                            .fill(Palette.ink)
-                    )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrimaryActionStyle())
             .help("打开两列的安排窗口：左边排今天要做的，右边是全部未完成")
         }
         .padding(.horizontal, Metrics.headerInset)

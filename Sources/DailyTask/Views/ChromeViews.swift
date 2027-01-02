@@ -106,7 +106,7 @@ struct GroupHeaderView: View {
 /// 空态。写清楚下一步该干什么，不给空白页。
 struct EmptyStateView: View {
     enum Kind {
-        case todayEmpty
+        case todayEmpty(() -> Void)
         case futureEmpty
         case noRecord(startText: String?)
         case allDone(doneCount: Int)
@@ -118,10 +118,13 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 5) {
             switch kind {
-            case .todayEmpty:
+            case .todayEmpty(let plan):
                 title("今天还没安排")
-                line("在下面写一件今天想做的事。")
-                line("想从总清单里挑？去 设置 → 重新安排今天。")
+                Button("安排今天", action: plan)
+                    .buttonStyle(.plain)
+                    .font(Typo.input)
+                    .foregroundStyle(Palette.pen)
+                    .padding(.vertical, 4)
             case .futureEmpty:
                 title("这天还没排事情")
                 line("直接输入，提前把要做的事排进来。")
@@ -132,12 +135,12 @@ struct EmptyStateView: View {
                 line("记录只记排了几条、做完几条。")
             case .allDone(let doneCount):
                 title("都做完了")
-                line("这天没有剩下的事。")
+
                 if doneCount > 0 {
                     Button("显示已完成的 \(doneCount) 条") { onShowDone?() }
                         .buttonStyle(.plain)
                         .font(.system(size: 12.5))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.pen)
                         .padding(.top, 2)
                 }
             }

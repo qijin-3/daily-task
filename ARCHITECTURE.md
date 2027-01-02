@@ -183,7 +183,9 @@ backup/                    同步覆盖前的远端旧版
 - 第一轮同步先建目录：沿 `serverURL/目录` 逐级 `MKCOL`，再建 `days`、`projects`、`inbox`、`inbox/done`、`inbox/rejected`。目录不存在时直接 PUT 会得到 409，所以这一步的错误不能吞。同一客户端建过一次就跳过。
 - 只传变了的：本地 `sync-state.json` 记每个文件的指纹，指纹一样就不发请求。
 - 拉取：每次同步 `PROPFIND` 查 `inbox/` 有没有新文件。
-- 冲突：本机为准。覆盖远端前先把远端旧版落到 `backup/文件名 + 时间戳`。
+- 多清单（R53）取代原来的单机覆盖策略。旧目录直接作为默认清单；命名清单用 `lists/<清单名>/`，各有完整的 state、导出和 inbox。PROPFIND lists 只列直接子目录。设置 webdav.listName 为空表示默认。
+- 本机 settings.json 共享，默认数据位置不动。命名清单按服务器、账号、根目录、名称的指纹隔离到 lists/<指纹>/，包括快照、同步账本与备份。切换时先准备本地文件再提交设置。新清单默认空白，可选择复制当前任务和项目。日期边界、问候状态和历史快照仍在本机。
+- 同步前 GET state.json，以 sync-state.json 的 base 为上次共同版本，按 ID 合并任务（含删除标记）和项目。双方改同一项时保存本地冲突备份，采用网盘版本并提示。用网盘返回的非弱 ETag 和 If-Match 更新。首次创建用 If-None-Match。坚果云会忽略该条件，改为上传随机临时文件后 MOVE（Overwrite: F）。缺少安全写入条件时停止覆盖。条件失败重新拉取。导出文件仍是派生镜像。旧版客户端不能同时写同一清单。
 - 失败：离线、限流、5xx 按 5s/30s/2min/10min 退避，最多 10 次；401、409 之类直接显示原因，不重试。菜单栏显示同步状态，失败不打断使用。
 - 限流：合并去抖 + 只传变化文件，避免高频小请求。
 - 现状（2026-12-03）：已在真实坚果云上跑通，首次同步会建目录并上传；agent 放 `inbox/` 的文件能变成任务并归档到 `inbox/done/`。手动自检：`./.build/debug/DailyTask --sync-check`。
@@ -251,7 +253,7 @@ App 侧处理：
 | 小组件沙盒读数据 | home-relative 临时例外放行 `~/Library/Application Support/DailyTask/`；App 不沙盒 | 换数据目录要同步改 `Support/Widget.entitlements`；路径按真实用户目录拼，不走容器 |
 | 并发写 | 文件锁 + 原子替换 | 锁拿不到时保留重试，仍失败要在界面说清，不静默丢 |
 | 补历史快照 | 按 `focusDate == 那一天` 的任务反推 | 标 `estimated: true`，不当成事实 |
-| 单写者假设 | Mac 是唯一正式写入方；同一份数据目录只允许开一个 App 实例（启动时在数据目录抢 `.instance.lock` 文件锁，第二份自行退出并唤醒已开那份） | 以后多台 Mac 同时用要重新设计冲突处理，本期不做 |
+| 单写者假设 | Mac 是唯一正式写入方；同一份数据目录只允许开一个 App 实例（启动时在数据目录抢 `.instance.lock` 文件锁，第二份自行退出并唤醒已开那份） | 跨 Mac 见 §4，同机仍仅开一份 App |
 
 ## 9. 未定项
 
@@ -291,15 +293,15 @@ App 侧处理：
 ## 11. 菜单栏与更新
 
 - 菜单栏图标由 `StatusItemController` 用 `NSStatusBar` 自己建：左键弹 `NSPopover`（里面是 `MenuBarPanel`），右键弹 `NSMenu`（打开清单 / 设置 / 重启 / 退出）。不再用 SwiftUI `MenuBarExtra`。
-- 菜单栏图标自愈（2026-12-27 加，另一台 Mac 升 0.10.3 后 App 在跑但图标不见）：`installStatusItem` 创建后显式 `status.isVisible = true`；1.2 秒后检查 `button.window != nil && button.bounds.width > 1`，没挂上就 `rebuildStatusItem()`（移除旧项、重建、generation 递增防旧回调）再查，最多共两次重试；仍失败只 `NSLog` 不影响主进程。SF Symbol `checkmark.circle(.fill)` 取不到时用 `fallbackSymbol` 自绘 18pt 模板 NSImage。`StatusItemController.reinstall()` 同时挂在设置 → 清单显示 →「重新显示菜单栏图标」按钮，可手动清旧项重建并强制显示。
-- 清单右上角只留项目、记录、设置三个图标；不再放「安排今天」文字按钮和同步状态点。重新安排今天走设置里的入口。
-- 每天第一次（`lastPlanDay != today`）左键只出 `DayStartView`；`开始安排` 打开 `WindowManager.showPlanning()`，`延续昨天` 直接进今天。进入今天后，清单右上角只有项目 / 记录 / 设置三个图标；想再安排今天走设置里的「重新安排今天」。
+- 菜单栏图标自愈（2026-12-27 加，另一台 Mac 升 0.10.3 后 App 在跑但图标不见）：`installStatusItem` 创建后显式 `status.isVisible = true`；1.2 秒后检查 `button.window != nil && button.bounds.width > 1`，没挂上就 `rebuildStatusItem()`（移除旧项、重建、generation 递增防旧回调）再查，最多共两次重试；仍失败只 `NSLog` 不影响主进程。使用 FlowerMark 绘制 18pt 模板 NSImage，完成后花心带勾。`StatusItemController.reinstall()` 同时挂在设置 → 清单显示 →「重新显示菜单栏图标」按钮，可手动清旧项重建并强制显示。
+- 清单右上角放项目、记录、设置三个图标。今日有任务时在图标前显示「安排今天」，空清单时入口放在空态里。
+- 每天第一次（`lastPlanDay != today`）左键只出 `DayStartView`；`开始安排` 打开 `WindowManager.showPlanning()`，`延续昨天` 直接进今天。设置里也可以「重新安排今天」。
 - 数字和图标在 `AppModel.objectWillChange` 时刷新。
 - 重启：起一个 `/bin/sh` 等当前进程退出后 `open` 同一路径。
 - 一键更新：`UpdateChecker` 从 release 资产里找 `.zip`，下载到临时目录，`ditto -x -k` 解压，起一个脚本等 App 退出后替换 bundle、去 quarantine、重开。
 
 ## 12. 版本检测
 
-- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`；当前 0.10.4（@today 快捷命令、安排窗口昨日任务自然标红与「全部加到今天」、菜单栏图标自动重挂与恢复按钮，build 25；主 App 与小组件 build 号一致，`Support/WidgetInfo.plist` 也写 0.10.4 / 25）。MCP 的 `serverInfo.version` 同步到 0.10.4。
+- 版本号在 `Support/Info.plist` 的 `CFBundleShortVersionString`。App 与小组件当前为 0.11.0（build 26），MCP 的 `serverInfo.version` 同步到 0.11.0。
 - 启动 3 秒后请求 `https://api.github.com/repos/qijin-3/daily-task/releases/latest`；比当前版本新就在设置页底部显示「有新版本 x.y.z」，点开 release 页面。设置页底部另有「检查更新」按钮，可随时手动查（检查中 / 已是最新 / 检查失败）。
 - 仓库必须公开，否则匿名 API 拿不到；断网、限流、没有 release 都静默跳过。

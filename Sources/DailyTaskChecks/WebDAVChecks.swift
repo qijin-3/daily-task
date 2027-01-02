@@ -25,7 +25,7 @@ final class StubURLProtocol: URLProtocol {
             url: request.url ?? URL(string: "https://example.com")!,
             statusCode: status,
             httpVersion: "HTTP/1.1",
-            headerFields: nil
+            headerFields: ["ETag": "\"test-version\""]
         )!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
@@ -93,6 +93,19 @@ enum WebDAVChecks {
 
     static func run() throws {
         try parsesMultistatus()
+        StubURLProtocol.reset()
+        let lists = """
+        <D:multistatus xmlns:D="DAV:">
+          <D:response><D:href>/dav/每日清单/lists/</D:href><D:collection/></D:response>
+          <D:response><D:href>/dav/每日清单/lists/%E6%97%85%E8%A1%8C/</D:href><D:collection/></D:response>
+          <D:response><D:href>/dav/每日清单/lists/notes.txt</D:href></D:response>
+          <D:response><D:href>/dav/每日清单/lists/other/hidden/</D:href><D:collection/></D:response>
+        </D:multistatus>
+        """
+        StubURLProtocol.respond = { _ in (207, Data(lists.utf8)) }
+        let names = try blocking { try await makeClient().listNames() }.get()
+        expectEqual(names, ["旅行"])
+        StubURLProtocol.reset()
         try putSendsAuthAndBody()
         try mapsErrors()
         try mkcolAndDeleteTolerateAlreadyThere()

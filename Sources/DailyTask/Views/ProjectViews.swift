@@ -216,21 +216,25 @@ struct ProjectDetailScreen: View {
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                            .fill(Palette.field)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                            .strokeBorder(newTaskFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
-                    )
+                    .captureSurface(focused: newTaskFocused)
                     .focused($newTaskFocused)
-                    .help("输入 @today 可直接排进今天")
+                    .help("回车添加到项目，⌥↵ 同时加入今天")
                     .onSubmit(addProjectTask)
                 Button("添加", action: addProjectTask)
                     .buttonStyle(.plain)
+                    .font(Typo.button)
+                    .foregroundStyle(Palette.secondary)
+                Button("＋今天") {
+                    guard model.addTaskForToday(text: newTaskText, group: .normal, projectId: projectId) != nil else { return }
+                    newTaskText = ""
+                    newTaskFocused = true
+                    model.showToast("已加入今天", seconds: 1.6)
+                }
+                    .keyboardShortcut(.return, modifiers: .option)
+                    .disabled(newTaskText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.plain)
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.pen)
             }
             .padding(.bottom, 6)
 

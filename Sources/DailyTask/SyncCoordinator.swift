@@ -17,7 +17,7 @@ enum SyncConfiguration {
         else { return nil }
         return WebDAVClient(
             serverURL: normalizedServer(webdav.server),
-            directory: webdav.directory.isEmpty ? "每日清单" : webdav.directory,
+            directory: webdav.remoteDirectory,
             credentials: WebDAVCredentials(account: account, password: password)
         )
     }
@@ -90,6 +90,7 @@ final class SyncCoordinator: ObservableObject {
     private var isSyncing = false
     private var started = false
     private var applyGeneration = 0
+    private var appliedConfig: WebDAVSettings?
 
     private let debounceInterval: TimeInterval = 5
 
@@ -111,7 +112,10 @@ final class SyncCoordinator: ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applySettings() }
+            MainActor.assumeIsolated {
+                guard let self, self.appliedConfig != self.model?.settings.webdav else { return }
+                self.applySettings()
+            }
         }
 
         applySettings(syncOnStart: true)
@@ -120,7 +124,7 @@ final class SyncCoordinator: ObservableObject {
     /// 设置变了（方式、间隔、地址）就重排定时器；不额外发请求。
     ///
     /// 钥匙串可能弹系统授权，读密码放到后台线程，界面不跟着卡住。
-    func applySettings(syncOnStart: Bool = false) {
+    func applySettings(syncOnStart: Bool = false, explicit: Bool = false) {
         debounceItem?.cancel()
         retryItem?.cancel()
         timer?.invalidate()
@@ -133,7 +137,9 @@ final class SyncCoordinator: ObservableObject {
             if status != .syncing { status = .off }
             return
         }
+        client = nil
         let settings = model.settings
+        appliedConfig = settings.webdav
         guard let webdav = settings.webdav, webdav.enabled else {
             client = nil
             if status != .syncing { status = .off }
@@ -145,6 +151,7 @@ final class SyncCoordinator: ObservableObject {
             await MainActor.run {
                 guard self.applyGeneration == generation else { return }
                 self.finishApply(client: newClient, webdav: webdav, syncOnStart: syncOnStart)
+                if explicit { self.syncNow() }
             }
         }
     }
@@ -206,12 +213,13 @@ final class SyncCoordinator: ObservableObject {
 
         Swift.Task { [weak self] in
             do {
-                let report = try await service.runOnce()
+                let report = try await service.runOnce(isolation: MainActor.shared)
                 await MainActor.run {
                     self?.isSyncing = false
                     self?.retryAttempt = 0
                     self?.lastReport = report
                     self?.status = .synced
+                    if report.needsUpload { self?.scheduleSync() }
                     if let message = report.message {
                         self?.model?.showToast(message, seconds: 3.2)
                     }
@@ -260,10 +268,6 @@ final class SyncCoordinator: ObservableObject {
     /// 设置里点了「立即同步」。
     func syncNowFromSettings() {
         retryAttempt = 0
-        if client != nil {
-            syncNow()
-        } else {
-            applySettings(syncOnStart: true)
-        }
+        applySettings(explicit: true)
     }
 }

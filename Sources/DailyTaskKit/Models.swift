@@ -236,8 +236,8 @@ public enum SyncMode: String, Codable, CaseIterable, Sendable {
 
     public var detail: String {
         switch self {
-        case .automatic: return "改动后自动上传；也会定时检查网盘上的新任务"
-        case .manual: return "只有点「立即同步」时才同步"
+        case .automatic: return "改动后自动同步，也会定时拉取其他设备的更新"
+        case .manual: return "点「保存并同步」或「立即同步」时同步"
         case .scheduled: return "按下面的间隔定时同步"
         }
     }
@@ -249,6 +249,18 @@ public struct WebDAVSettings: Codable, Equatable, Sendable {
     public var account: String
     /// 网盘上的目录，默认 `每日清单`；可以多级，如 `备份/每日清单`。
     public var directory: String
+    public var listName: String?
+    public var remoteDirectory: String {
+        let root = directory.isEmpty ? "每日清单" : directory
+        guard let listName else { return root }
+        return root + "/lists/" + listName
+    }
+
+    public static func validListName(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= 120 && !name.hasPrefix(".")
+            && name == name.trimmingCharacters(in: .whitespacesAndNewlines)
+            && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:%?#").union(.controlCharacters)) == nil
+    }
     public var enabled: Bool
     /// 是否已经往钥匙串里存过密码。
     public var hasPassword: Bool
@@ -275,7 +287,7 @@ public struct WebDAVSettings: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case server, account, directory, enabled, hasPassword, syncMode, intervalMinutes
+        case server, account, directory, listName, enabled, hasPassword, syncMode, intervalMinutes
     }
 
     /// 旧版 settings.json 没有同步方式和间隔，读不到就按默认值走。
@@ -284,6 +296,7 @@ public struct WebDAVSettings: Codable, Equatable, Sendable {
         server = try container.decodeIfPresent(String.self, forKey: .server)
             ?? "https://dav.jianguoyun.com/dav/"
         account = try container.decodeIfPresent(String.self, forKey: .account) ?? ""
+        listName = try container.decodeIfPresent(String.self, forKey: .listName)
         directory = try container.decodeIfPresent(String.self, forKey: .directory) ?? "每日清单"
         enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         hasPassword = try container.decodeIfPresent(Bool.self, forKey: .hasPassword) ?? false

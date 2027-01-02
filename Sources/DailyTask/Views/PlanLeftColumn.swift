@@ -163,7 +163,7 @@ struct PlanLeftColumn: View {
                 Button("添加") { add() }
                     .buttonStyle(.plain)
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.pen)
             }
             .overlay(alignment: .bottomLeading) {
                 if let token = projectToken {
@@ -202,16 +202,8 @@ struct PlanLeftColumn: View {
 
             Button(action: onEnterToday) {
                 Text("进入今天")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.paper)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                            .fill(Palette.ink)
-                    )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PrimaryActionStyle())
             .help("结束安排，打开今天的清单")
         }
         .padding(.top, 6)
@@ -224,14 +216,7 @@ struct PlanLeftColumn: View {
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .fill(Palette.field)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .strokeBorder(inputFocused ? Palette.secondary : Palette.hairline, lineWidth: 1)
-            )
+            .captureSurface(focused: inputFocused)
             .focused($inputFocused)
             .onSubmit {
                 if skipSubmit {

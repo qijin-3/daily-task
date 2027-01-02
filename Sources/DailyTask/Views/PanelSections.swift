@@ -46,7 +46,8 @@ struct PanelFooter: View {
     @ObservedObject var model: AppModel
 
     @State private var draft = ""
-    @State private var skipSubmit = false
+    @State private var receipt: String?
+    @State private var receiptID = 0
     @State private var pendingProjectId: String?
     @State private var pendingProjectName: String?
     var inputFocused: FocusState<Bool>.Binding
@@ -62,7 +63,7 @@ struct PanelFooter: View {
                     Button("回到今天") { model.backToToday() }
                         .buttonStyle(.plain)
                         .font(Typo.hint)
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.pen)
                 }
                 .padding(.horizontal, Metrics.headerInset)
                 .padding(.top, 10)
@@ -90,6 +91,15 @@ struct PanelFooter: View {
                     HStack(spacing: 10) {
                         GroupToggle(selected: $model.selectedGroup)
                         inputField
+                        if model.isViewingToday {
+                            Button("＋今天") { submit(group: model.selectedGroup, today: true) }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.pen)
+                                .help("加入今天（⌥↵）")
+                                .accessibilityLabel("加入今天")
+                                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
                     }
                     .overlay(alignment: .bottomLeading) {
                         if let token = projectToken {
@@ -126,36 +136,27 @@ struct PanelFooter: View {
     }
 
     private var inputField: some View {
-        TextField(model.isViewingToday ? "记到总清单…（@today 进今天）" : "提前排一件…", text: $draft)
+        TextField(receipt ?? (model.isViewingToday ? "回车记到总清单…" : "提前排一件…"), text: $draft)
+            .task(id: receiptID) {
+                guard receipt != nil else { return }
+                try? await Swift.Task.sleep(for: .milliseconds(1600))
+                if !Swift.Task.isCancelled { receipt = nil }
+            }
+            .onChange(of: draft) { _, value in if !value.isEmpty { receipt = nil } }
+            .onChange(of: model.viewDate) { receipt = nil }
             .textFieldStyle(.plain)
             .font(Typo.input)
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .fill(Palette.field)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Metrics.inputRadius)
-                    .strokeBorder(inputFocused.wrappedValue ? Palette.secondary : Palette.hairline, lineWidth: 1)
-            )
+            .captureSurface(focused: inputFocused.wrappedValue)
             .focused(inputFocused)
-            .help("输入 @today 可直接排进今天；⌘↵ 加为重点")
-            .onSubmit {
-                if skipSubmit {
-                    skipSubmit = false
-                    return
-                }
-                submit(group: model.selectedGroup)
-            }
+            .help(model.isViewingToday ? "回车记到总清单，⌥↵ 加入今天，⌘↵ 加为重点，也可输入 @today" : "回车排到这一天，输入 @today 则加入今天")
+            .onSubmit { submit(group: model.selectedGroup) }
             .onKeyPress(keys: [.return]) { press in
-                guard press.modifiers.contains(.command) else {
-                    skipSubmit = false
-                    return .ignored
-                }
-                submit(group: .important)
-                skipSubmit = true
+                let today = model.isViewingToday && press.modifiers.contains(.option)
+                guard today || press.modifiers.contains(.command) else { return .ignored }
+                submit(group: press.modifiers.contains(.command) ? .important : model.selectedGroup, today: today)
                 return .handled
             }
             .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
@@ -179,7 +180,7 @@ struct PanelFooter: View {
         }
     }
 
-    private func submit(group: TaskGroup) {
+    private func submit(group: TaskGroup, today: Bool = false) {
         var text = draft
         var projectId = pendingProjectId
         if let token = ProjectToken.trailing(in: text) {
@@ -188,19 +189,17 @@ struct PanelFooter: View {
             }
             text = token.base
         }
-        let wantsToday = TaskTextParser.containsTodayCommand(in: text)
-        if model.isViewingToday || wantsToday {
-            // 没写 @today 的随手记只进总清单；写了命令就直接排进今天。
+        if today || TaskTextParser.containsTodayCommand(in: text) {
+            guard let added = model.addTaskForToday(text: text, group: group, projectId: projectId) else { return }
+            receipt = model.isCollapsed(added.group) ? "已加入今天 · " + added.group.displayName : "已加入今天"
+        } else if model.isViewingToday {
             guard model.addTask(text: text, group: group, projectId: projectId) else { return }
-            if wantsToday {
-                model.showToast("已加入今天", seconds: 2.4)
-            } else {
-                model.showToast("已记到总清单，安排今天时再排进来", seconds: 3.4)
-            }
+            receipt = "已记到总清单"
         } else {
             guard model.addPlannedTask(text: text, group: group, projectId: projectId, on: model.viewDate) != nil
             else { return }
         }
+        receiptID += 1
         draft = ""
         pendingProjectId = nil
         pendingProjectName = nil

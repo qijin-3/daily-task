@@ -26,9 +26,9 @@ struct TaskRowView: View {
                 // 圆圈、标题、项目 tag 同处一行、垂直居中，三者才会在同一条中线上。
                 HStack(alignment: .center, spacing: Metrics.checkGap) {
                     Button(action: onToggle) {
-                        CircleCheck(isDone: task.isDone, isHovering: hovering)
-                            .frame(width: 22, height: 20)
-                            .contentShape(Rectangle())
+                        CircleCheck(isDone: task.isDone)
+                            .accessibilityLabel(task.title)
+                            .accessibilityValue(task.isDone ? "已完成" : "未完成")
                     }
                     .buttonStyle(.plain)
                     .help(task.isDone ? "取消完成" : "标记完成")
@@ -59,12 +59,12 @@ struct TaskRowView: View {
                         .font(Typo.rowMeta)
                         .foregroundStyle(Palette.tertiary)
                         .lineLimit(1)
-                        .padding(.leading, 22 + Metrics.checkGap)
+                        .padding(.leading, 24 + Metrics.checkGap)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 9)
         .contentShape(Rectangle())
         .background(
             // 行里的空白处也能拖；按钮和文字在上面，不影响点击。
